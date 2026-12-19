@@ -428,7 +428,7 @@ html {
 #customCategoryModal .category-create-card > summary span,
 #customCategoryModal .category-list-title span {
   color: var(--ios-text-secondary);
-  font-size: .75rem;
+  font-size: 0.83rem;
   font-weight: 400;
 }
 #customCategoryModal .category-create-card[open] > summary { margin-bottom: .9rem; }
@@ -454,7 +454,7 @@ html {
 #customCategoryModal .cat-manage-copy { display:flex; flex:1; flex-direction:column; justify-content:center; gap:.15rem; min-width:0; }
 #customCategoryModal .cat-manage-title-wrap { flex:0 1 auto; width:100%; gap:.3rem; }
 #customCategoryModal .cat-manage-subcount { line-height:1.1; }
-#customCategoryModal .group-page-badge { font-size:.7rem; padding:.15rem .4rem; }
+#customCategoryModal .group-page-badge { font-size:0.77rem; padding:.15rem .4rem; }
 #customCategoryModal .cat-manage-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; }
 #customCategoryModal .cat-manage-item .btn-edit-cat { min-width:56px; min-height:36px; justify-content:center; padding:.35rem .55rem; }
 #customCategoryModal .cat-manage-item .cat-badge-default { display:none; }
@@ -1765,7 +1765,7 @@ html {
   box-sizing: border-box;
 }
 :root body .floating-island-dock .dock-label {
-  font-size: 0.69rem;
+  font-size: 0.76rem;
 }
 :root body .floating-island-dock .dock-tab:focus-visible { outline: none; }
 :root body .floating-island-dock.keyboard-navigation .dock-tab:focus-visible {
@@ -1789,6 +1789,8 @@ html {
   background-repeat: repeat, no-repeat;
   background-blend-mode: soft-light, normal;
   background-color: #f3efe6;
+  transform: translateZ(0);
+  contain: strict;
 }
 
 /* Give equal flex cells a stable containing width instead of intrinsic shrink-to-fit. */
@@ -1811,7 +1813,7 @@ html {
 .journal-eyebrow {
   display: block;
   color: var(--ios-text-secondary);
-  font-size: 8px;
+  font-size: 8.8px;
   letter-spacing: .18em;
   margin-bottom: 3px;
 }
@@ -1824,7 +1826,7 @@ html {
 }
 .journal-heading p {
   color: var(--ios-text-secondary);
-  font-size: 11px;
+  font-size: 12.1px;
   line-height: 1.6;
   margin-top: 3px;
 }
@@ -1870,7 +1872,7 @@ html {
 :root body :is(#segmentedPillsBar, #sharedSegmentedPillsBar) .filter-btn-badge {
   border: 0 !important;
   background: rgba(128, 128, 128, .09) !important;
-  font-size: 12px;
+  font-size: 13.2px;
   min-width: 23px;
   height: 23px;
 }
@@ -1885,12 +1887,12 @@ html {
   -webkit-text-fill-color: #fff !important;
 }
 :root body :is(#homeSortToolbar, #sharedSortToolbar) { padding-inline: 4px; margin-bottom: 2px; }
-:root body :is(#sortToolbarCount, #sharedSortCount) { font-size: 12px; font-weight: 400; letter-spacing: .04em; }
+:root body :is(#sortToolbarCount, #sharedSortCount) { font-size: 13.2px; font-weight: 400; letter-spacing: .04em; }
 :root body :is(#btnOpenCustomSort, #btnOpenInventorySort, #sharedSort) {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  font-size: 12px;
+  font-size: 13.2px;
   min-height: 44px;
   padding-inline: 10px;
   color: var(--ios-text-secondary) !important;
@@ -1924,7 +1926,7 @@ html {
 :root[data-theme="light"] body :is(#segmentedPillsBar, #sharedSegmentedPillsBar) .home-filter-btn.active { background: #3f5b4b !important; }
 @media (max-width: 350px) {
   .journal-botanical { width: 55px; }
-  .journal-heading p { font-size: 11px; }
+  .journal-heading p { font-size: 12.1px; }
   :root body :is(#segmentedPillsBar, #sharedSegmentedPillsBar) .home-filter-btn { gap: 3px; font-size: 13px; }
 }
 
@@ -1957,7 +1959,7 @@ html {
   gap: 6px;
 }
 :root body .home-overview-frame :is(#statusNoticeCard, #sharedStatusNoticeCard) .notice-title {
-  font-size: 12px;
+  font-size: 13.2px;
   font-weight: 500;
 }
 :root body .home-overview-frame :is(#statusNoticeCard, #sharedStatusNoticeCard) .notice-num { font-size: 14px; }

@@ -867,6 +867,7 @@ window.installExpiryTrips = function (app) {
         if (providerEl && day && day.stops.length < 2) {
           providerEl.textContent = mapsGoogleConfigured ? 'Google 路線就緒' : '免費地圖底圖';
           providerEl.className = mapsGoogleConfigured ? 'trips-provider-pill google' : 'trips-provider-pill';
+          providerEl.style.display = '';
         }
       }
     } catch {}
@@ -1202,10 +1203,15 @@ window.installExpiryTrips = function (app) {
         summaryEl.textContent = stops.length === 1 ? '已排 1 站，點下方「＋ 新增下一站」規劃路線' : '尚未安排景點';
       }
       if (providerEl) {
-        providerEl.textContent = mode === 'transit'
-          ? (mapsGoogleConfigured ? 'Google 大眾運輸就緒' : '免費地圖底圖')
-          : '免費道路路線（0 額度）';
-        providerEl.className = (mode === 'transit' && mapsGoogleConfigured) ? 'trips-provider-pill google' : 'trips-provider-pill';
+        if (mode === 'transit') {
+          providerEl.textContent = mapsGoogleConfigured ? 'Google 大眾運輸就緒' : '免費地圖底圖';
+          providerEl.className = mapsGoogleConfigured ? 'trips-provider-pill google' : 'trips-provider-pill';
+          providerEl.style.display = '';
+        } else {
+          providerEl.textContent = '';
+          providerEl.className = 'trips-provider-pill';
+          providerEl.style.display = 'none';
+        }
       }
       renderTimeline();
       renderMarkers(fitBounds);
@@ -1423,17 +1429,21 @@ window.installExpiryTrips = function (app) {
       if (provider === 'google') {
         providerEl.textContent = 'Google 大眾運輸路線';
         providerEl.className = 'trips-provider-pill google is-pop';
+        providerEl.style.display = '';
       } else if (provider === 'osrm') {
-        providerEl.textContent = '免費即時道路路線';
-        providerEl.className = 'trips-provider-pill is-pop';
+        providerEl.textContent = '';
+        providerEl.className = 'trips-provider-pill';
+        providerEl.style.display = 'none';
       } else if (provider === 'quota') {
         providerEl.textContent = '今日額度已滿（備援）';
         providerEl.className = 'trips-provider-pill fallback is-pop';
+        providerEl.style.display = '';
       } else {
         providerEl.textContent = mode === 'transit'
           ? (mapsGoogleConfigured ? '大眾運輸估算（備援）' : '大眾運輸估算（需 Worker Key）')
           : '離線距離估算';
         providerEl.className = 'trips-provider-pill fallback is-pop';
+        providerEl.style.display = '';
       }
     }
     activeLegIdx = -1;
@@ -1614,7 +1624,7 @@ window.installExpiryTrips = function (app) {
           </div>
           <div class="trips-route-summary">
             <span id="tripsRouteSummary">尚未安排景點</span>
-            <span class="trips-provider-pill" id="tripsRouteProvider">免費道路路線（0 額度）</span>
+            <span class="trips-provider-pill" id="tripsRouteProvider" style="display:none;"></span>
           </div>
         </section>
 
@@ -1656,7 +1666,7 @@ window.installExpiryTrips = function (app) {
           <span>選擇封面（或上傳自訂照片）</span>
           <div class="trips-cover-picker" id="tripsCoverPicker"></div>
           <div class="trips-input-row" style="margin-top:4px;">
-            <input type="file" id="tripsCoverFileInput" accept="image/png,image/jpeg,image/webp" style="font-size:13.8px;" />
+            <input type="file" id="tripsCoverFileInput" accept="image/png,image/jpeg,image/webp" style="font-size:15.2px;" />
           </div>
         </div>
         <div class="trips-input-row" style="justify-content:space-between;margin-top:4px;">
@@ -2834,7 +2844,7 @@ window.installExpiryTrips = function (app) {
       <button type="button" class="trips-search-item is-entering" style="--stagger-delay:${Math.min(i * 28, 140)}ms;" data-pick-place="${i}">
         <div style="min-width:0;">
           <div style="font-size:16.1px;font-weight:700;">${esc(p.name)}</div>
-          <div style="font-size:14.5px;color:var(--ios-text-secondary);margin-top:2px;">${esc(p.addr || `${p.lat}, ${p.lng}`)}</div>
+          <div style="font-size:16.0px;color:var(--ios-text-secondary);margin-top:2px;">${esc(p.addr || `${p.lat}, ${p.lng}`)}</div>
         </div>
         <span class="trips-provider-pill ${res.provider === 'google' ? 'google' : ''}">${tagText}</span>
       </button>
@@ -3490,7 +3500,7 @@ window.installExpiryTrips = function (app) {
         這是「<strong>${esc(trip.data.title)}</strong>」專屬的獨立邀請碼（不會與其他旅遊團或家庭空間互通）。
       </div>
       <div class="trips-input-row">
-        <input type="text" id="tripsCodeReadonly" class="trips-input" style="font-family:monospace;font-size:13.8px;white-space:nowrap;" readonly value="${esc(code)}" />
+        <input type="text" id="tripsCodeReadonly" class="trips-input" style="font-family:monospace;font-size:15.2px;white-space:nowrap;" readonly value="${esc(code)}" />
         <button type="button" class="trips-btn-primary" id="tripsCopyCodeBtn">複製</button>
       </div>
       <div class="trips-field">本旅程成員（${members.length} 人）</div>
@@ -4003,6 +4013,8 @@ window.installExpiryTrips = function (app) {
   let mapPinRaf = 0;
   let mapPinAnim = null;
   let lastAppliedPinTop = null;
+  let lastPinWidth = null;
+  let lastPinLeft = null;
   function getPinnedMapTopOffset() {
     const appContainer = document.querySelector('.ios-app-container');
     const safeTop = appContainer ? (parseFloat(getComputedStyle(appContainer).paddingTop) || 12) : 12;
@@ -4053,14 +4065,18 @@ window.installExpiryTrips = function (app) {
     const enterZone = 0; // 卡片頂部實際滑入地圖下緣後才開始收合淡出，停在地圖下方時維持原色
     const exitRange = 56; // 往上滑動 56px 完成收合淡出
     const items = panel.querySelectorAll('.trips-route-bar, .trips-stop-card, .trips-leg-row, .trips-add-next-btn');
+    // 先批次讀取所有幾何位置，再批次寫入樣式，避免 120Hz 捲動時反覆觸發同步排版
+    const rects = [];
     for (const el of items) {
-      const r = el.getBoundingClientRect();
+      rects.push({ el, r: el.getBoundingClientRect(), tucked: el.hasAttribute('data-dock-tuck') });
+    }
+    for (const { el, r, tucked } of rects) {
       if (r.top < mapBottom + enterZone && r.bottom > mapBottom - 60) {
         const raw = (mapBottom + enterZone - r.top) / exitRange;
         const p = Math.max(0, Math.min(1, raw));
         // ease-out 曲線讓進入地圖下緣時更柔順
         const eased = 1 - Math.pow(1 - p, 2);
-        el.setAttribute('data-dock-tuck', '1');
+        if (!tucked) el.setAttribute('data-dock-tuck', '1');
         el.style.setProperty('--dock-opacity', (1 - eased * 0.78).toFixed(3));
         if (reduced) {
           el.style.setProperty('--dock-scale', '1');
@@ -4069,7 +4085,7 @@ window.installExpiryTrips = function (app) {
           el.style.setProperty('--dock-scale', (1 - eased * 0.048).toFixed(4));
           el.style.setProperty('--dock-y', `${(-eased * 6).toFixed(2)}px`);
         }
-      } else if (el.hasAttribute('data-dock-tuck')) {
+      } else if (tucked) {
         el.removeAttribute('data-dock-tuck');
         el.style.removeProperty('--dock-scale');
         el.style.removeProperty('--dock-y');
@@ -4091,6 +4107,8 @@ window.installExpiryTrips = function (app) {
       pinnedMapPortal.hidden = true;
       pinnedMapPortal.style.paddingTop = '';
       lastAppliedPinTop = null;
+      lastPinWidth = null;
+      lastPinLeft = null;
       if (slot) slot.style.minHeight = '';
       // 若滑回原位時有微小位差，用短暫位移動畫順滑歸位
       if (!prefersReducedMotion()) {
@@ -4109,6 +4127,8 @@ window.installExpiryTrips = function (app) {
     pinnedMapPortal.hidden = true;
     pinnedMapPortal.style.paddingTop = '';
     lastAppliedPinTop = null;
+    lastPinWidth = null;
+    lastPinLeft = null;
     if (slot) slot.style.minHeight = '';
   }
   function syncPinnedMapPosition() {
@@ -4141,6 +4161,8 @@ window.installExpiryTrips = function (app) {
         slot.style.minHeight = `${cardRect.height}px`;
         card.style.width = `${exactWidth}px`;
         card.style.marginLeft = `${exactLeft}px`;
+        lastPinWidth = exactWidth;
+        lastPinLeft = exactLeft;
         pinnedMapPortal.classList.add('is-instant');
         pinnedMapPortal.style.paddingTop = `${pinTop}px`;
         pinnedMapPortal.hidden = false;
@@ -4157,8 +4179,14 @@ window.installExpiryTrips = function (app) {
           ], { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' });
         }
       } else {
-        card.style.width = `${exactWidth}px`;
-        card.style.marginLeft = `${exactLeft}px`;
+        if (lastPinWidth !== exactWidth) {
+          card.style.width = `${exactWidth}px`;
+          lastPinWidth = exactWidth;
+        }
+        if (lastPinLeft !== exactLeft) {
+          card.style.marginLeft = `${exactLeft}px`;
+          lastPinLeft = exactLeft;
+        }
         if (lastAppliedPinTop !== pinTop) {
           pinnedMapPortal.style.paddingTop = `${pinTop}px`;
           lastAppliedPinTop = pinTop;

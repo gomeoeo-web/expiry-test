@@ -22,12 +22,12 @@
   justify-content: center;
   gap: 8px;
   min-width: 0;
-  padding: 10px 10px;
+  padding: 11px 11px;
   background: var(--ios-surface) !important;
   border: 1px solid var(--ios-border) !important;
   border-radius: 22px !important;
   color: var(--ios-text-primary) !important;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
@@ -82,7 +82,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 13px 14px;
+  padding: 15px 14px;
+  contain: layout style;
   background: var(--ios-surface);
   border: 1px solid var(--ios-border);
   border-radius: var(--radius-card, 24px);
@@ -146,7 +147,7 @@
 }
 
 .trips-list-card-dates {
-  font-size: 14.4px;
+  font-size: 15.8px;
   color: var(--ios-text-secondary);
   line-height: 1.35;
 }
@@ -298,7 +299,7 @@
 
 .trips-heading-copy {
   margin: 0;
-  font-size: 13.8px;
+  font-size: 15.2px;
   color: var(--ios-text-secondary);
 }
 
@@ -319,8 +320,8 @@
   color: #ffffff !important;
   border: none !important;
   border-radius: 999px !important;
-  padding: 7px 13px;
-  font-size: 14.4px;
+  padding: 8px 14px;
+  font-size: 15.8px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -421,7 +422,7 @@
   background: var(--ios-surface) !important;
   border: 1px solid var(--ios-border-strong) !important;
   color: var(--ios-text-primary) !important;
-  font-size: 14.4px;
+  font-size: 15.8px;
   font-weight: 700;
   font-family: inherit;
   display: inline-flex;
@@ -445,12 +446,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
+  padding: 8px 13px;
   border-radius: var(--radius-pill, 18px);
   background: var(--ios-surface);
   border: 1px solid var(--ios-border);
   color: var(--ios-text-secondary);
-  font-size: 14.4px;
+  font-size: 15.8px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -470,7 +471,7 @@
   height: 19px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: 13.9px;
+  font-size: 15.3px;
   background: var(--ios-surface-elevated);
   color: var(--ios-text-primary);
 }
@@ -524,6 +525,8 @@
   mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 26px), transparent 100%);
   opacity: 0;
   transition: opacity 220ms cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity;
+  transform: translateZ(0);
 }
 .trips-pinned-map-portal.trips-page-root.is-active::before {
   opacity: 1;
@@ -581,7 +584,7 @@
   flex-wrap: wrap;
 }
 .trips-map-title {
-  font-size: 14.4px;
+  font-size: 15.8px;
   font-weight: 700;
   color: var(--ios-text-secondary);
 }
@@ -598,8 +601,8 @@
   background: var(--ios-surface-elevated);
   color: var(--ios-text-primary);
   border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 14.5px;
+  padding: 6px 11px;
+  font-size: 16.0px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -625,7 +628,7 @@
   padding: 7px 12px;
   background: var(--progress-normal, #355c50);
   color: #ffffff;
-  font-size: 13.8px;
+  font-size: 15.2px;
   text-align: center;
 }
 
@@ -657,7 +660,7 @@
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 14.4px;
+  font-size: 15.8px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
   font-family: 'jf-openhuninn', sans-serif;
   transition: transform 240ms cubic-bezier(.34, 1.56, .64, 1), background-color 180ms ease, box-shadow 220ms ease;
@@ -700,8 +703,8 @@
   background: transparent;
   color: var(--ios-text-secondary);
   border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 13.8px;
+  padding: 6px 11px;
+  font-size: 15.2px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -716,7 +719,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.8px;
+  font-size: 15.2px;
   color: var(--ios-text-secondary);
   white-space: nowrap;
   flex-shrink: 0;
@@ -778,14 +781,14 @@
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 13.8px;
+  font-size: 15.2px;
   color: var(--ios-text-secondary);
   padding-top: 6px;
   border-top: 1px solid var(--ios-border);
 }
 
 .trips-provider-pill {
-  font-size: 13.9px;
+  font-size: 15.3px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--ios-surface-elevated);
@@ -811,11 +814,12 @@
   background: var(--ios-surface);
   border: 1px solid var(--ios-border);
   border-radius: var(--radius-subcard, 18px);
-  padding: 12px 13px;
+  padding: 14px 13px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
   cursor: pointer;
+  contain: layout style;
   transition: border-color 0.18s ease;
 }
 .trips-stop-card.active {
@@ -833,7 +837,7 @@
   border-radius: 50%;
   background: var(--progress-normal, #355c50);
   color: #ffffff;
-  font-size: 14.4px;
+  font-size: 15.8px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -855,7 +859,7 @@
   color: var(--ios-text-primary);
 }
 .trips-stop-time {
-  font-size: 14.5px;
+  font-size: 16.0px;
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 999px;
@@ -869,7 +873,7 @@
   background: rgba(82, 121, 111, 0.14);
 }
 .trips-stop-addr {
-  font-size: 13.8px;
+  font-size: 15.2px;
   color: var(--ios-text-secondary);
   margin-top: 2px;
   white-space: nowrap;
@@ -877,7 +881,7 @@
   text-overflow: ellipsis;
 }
 .trips-stop-note {
-  font-size: 13.8px;
+  font-size: 15.2px;
   color: var(--ios-text-primary);
   background: var(--ios-surface-secondary);
   padding: 7px 10px;
@@ -906,8 +910,8 @@
   border: 1px solid var(--ios-border);
   color: var(--ios-text-secondary);
   border-radius: 10px;
-  padding: 5px 10px;
-  font-size: 13.8px;
+  padding: 6px 11px;
+  font-size: 15.2px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -915,8 +919,8 @@
   touch-action: manipulation;
 }
 .trips-soft-btn.trips-order-btn {
-  min-width: 34px;
-  min-height: 30px;
+  min-width: 38px;
+  min-height: 33px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -956,7 +960,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13.8px;
+  font-size: 15.2px;
 }
 .trips-leg-main {
   display: flex;
@@ -971,7 +975,7 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 13.9px;
+  font-size: 15.3px;
   color: var(--ios-text-secondary);
 }
 .trips-transit-chip {
@@ -980,7 +984,7 @@
   gap: 4px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 13.9px;
+  font-size: 15.3px;
   font-weight: 600;
   color: #ffffff;
   background: #3b7ea1;
@@ -1027,7 +1031,7 @@
 .trips-empty-cta {
   margin-top: 12px;
   border-radius: 999px;
-  padding: 9px 18px;
+  padding: 10px 20px;
   font-size: 15.5px;
   font-weight: 600;
   font-family: inherit;
@@ -1037,7 +1041,7 @@
 :root body .trips-page-root .trips-add-next-btn {
   width: 100%;
   margin-top: 4px;
-  padding: 13px 16px;
+  padding: 15px 18px;
   border-radius: var(--radius-subcard, 18px);
   border: 1.5px dashed var(--ios-border-strong) !important;
   background: var(--ios-surface) !important;
@@ -1200,7 +1204,7 @@
 
 .trips-btn-primary {
   border-radius: 14px;
-  padding: 10px 15px;
+  padding: 11px 17px;
   font-size: 15.5px;
   font-weight: 600;
   font-family: inherit;
@@ -1212,7 +1216,7 @@
   color: var(--ios-text-primary);
   border: 1px solid var(--ios-border-strong);
   border-radius: 14px;
-  padding: 10px 14px;
+  padding: 11px 16px;
   font-size: 15px;
   font-weight: 600;
   font-family: inherit;
@@ -1273,7 +1277,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 14.4px;
+  font-size: 15.8px;
   color: var(--ios-text-secondary);
 }
 
@@ -1289,7 +1293,7 @@
 }
 
 .trips-hint {
-  font-size: 13.8px;
+  font-size: 15.2px;
   color: var(--ios-text-secondary);
   line-height: 1.5;
 }
@@ -1931,8 +1935,8 @@
   background: transparent;
   color: var(--ios-text-secondary);
   border-radius: 999px;
-  padding: 7px 6px;
-  font-size: 14.4px;
+  padding: 8px 7px;
+  font-size: 15.8px;
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
@@ -1951,7 +1955,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: 13.3px;
+  font-size: 14.6px;
   font-weight: 700;
   background: var(--ios-surface-elevated);
   color: var(--ios-text-secondary);
@@ -2011,7 +2015,7 @@
   color: var(--ios-text-secondary);
   border-radius: 999px;
   padding: 5px 11px;
-  font-size: 13.8px;
+  font-size: 15.2px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -2157,7 +2161,7 @@
   gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 13.3px;
+  font-size: 14.6px;
   font-weight: 700;
   background: rgba(53, 92, 80, 0.12);
   color: #2c5b4c;
@@ -2249,7 +2253,7 @@
   border-radius: 11px;
   background: var(--ios-surface-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 14.4px;
+  font-size: 15.8px;
   font-weight: 700;
 }
 
