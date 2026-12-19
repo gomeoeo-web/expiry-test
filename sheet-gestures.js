@@ -220,7 +220,7 @@ function containModalScroll(backdrop) {
     const dy = y - lastY;
     lastY = y;
     if (!backdrop.classList.contains('modal-closing')) {
-      if (event.target.closest('input[type="range"]')) return;
+      if (event.target.closest('input[type="range"], canvas.is-painting')) return;
       // Allow the nearest scroll area that has room in the requested direction.
       for (let el = event.target; el && el !== backdrop; el = el.parentElement) {
         if (el.scrollHeight <= el.clientHeight || !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) continue;
@@ -232,4 +232,59 @@ function containModalScroll(backdrop) {
 }
 
 window.SheetGestures = { bindSheetDrag, animateModalClose, containModalScroll };
+
+// Safari's browser chrome must follow the same dimmed field as the safe area.
+function syncStatusBar() {
+  const root = document.documentElement;
+  const base = getComputedStyle(root).getPropertyValue('--app-header-background').trim();
+  const channels = base.match(/^#([\da-f]{6}|[\da-f]{3})$/i);
+  if (!channels) return;
+  let hex = channels[1];
+  if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+  let rgb = [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+  for (const modal of document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop, .cloud-consent-overlay')) {
+    const style = getComputedStyle(modal);
+    if (style.display === 'none' || style.visibility === 'hidden') continue;
+    const tint = style.backgroundColor.match(/[\d.]+/g)?.map(Number);
+    if (!tint || tint.length < 3) continue;
+    const alpha = tint[3] ?? 1;
+    rgb = rgb.map((value, i) => Math.round(value * (1 - alpha) + tint[i] * alpha));
+  }
+  const color = '#' + rgb.map(value => value.toString(16).padStart(2, '0')).join('');
+  if (root.style.getPropertyValue('--status-bar-background') !== color) {
+    root.style.setProperty('--status-bar-background', color);
+    root.style.backgroundColor = color;
+  }
+  const meta = document.getElementById('metaThemeColor');
+  if (meta && meta.content !== color) meta.content = color;
+}
+function observeStatusBar() {
+  const observer = new MutationObserver(syncStatusBar);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const meta = document.getElementById('metaThemeColor');
+  if (meta) observer.observe(meta, { attributes: true, attributeFilter: ['content'] });
+  const watchOverlay = modal => {
+    observer.observe(modal, { attributes: true, attributeFilter: ['style', 'class'] });
+    modal.addEventListener('animationend', syncStatusBar);
+  };
+  document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop, .cloud-consent-overlay').forEach(watchOverlay);
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType === 1 && node.matches('.cloud-consent-overlay')) watchOverlay(node);
+    }
+    syncStatusBar();
+  }).observe(document.body, { childList: true });
+  document.addEventListener('animationstart', event => {
+    if (!event.target.matches('.ios-modal-backdrop, .ios-action-backdrop')) return;
+    const overlay = event.target;
+    const followAnimation = () => {
+      syncStatusBar();
+      if (overlay.getAnimations().some(animation => animation.playState === 'running')) requestAnimationFrame(followAnimation);
+    };
+    requestAnimationFrame(followAnimation);
+  });
+  syncStatusBar();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observeStatusBar, { once: true });
+else observeStatusBar();
 })();

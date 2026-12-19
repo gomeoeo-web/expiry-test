@@ -1,6 +1,6 @@
 /**
  * 期效管家 - 純本機智慧自然語言速記與 RoBERTa-Tiny / BERT-Tiny 命名實體識別引擎
- * Smart Quick Add & On-Device NER Parser v1.9.21
+ * Smart Quick Add & On-Device NER Parser v1.10.0
  *
  * 特性：
  * 1. 支援 Transformers.js 於瀏覽器本地離線執行微型中文命名實體模型 (Xenova/bert-tiny-chinese-ner / RoBERTa-Tiny)。
@@ -34,8 +34,6 @@ function isCameraDebug() {
 
 let nerPipeline = null;
 let isModelLoading = false;
-let modelStatus = 'idle'; // 'idle' | 'loading' | 'ready' | 'fallback'
-let lastCreatedItem = null; // 最近一筆新增或編輯之物品快取 (Context Continuity)
 
 // 中文數字轉換輔助
 const cnNumMap = {
@@ -80,6 +78,7 @@ const DEFAULT_CATEGORIES = {
   medicine: { label: '藥品', emoji: '💊' },
   supplement: { label: '保健', emoji: '💊' },
   beauty: { label: '美妝', emoji: '💄' },
+  skincare: { label: '保養品', emoji: '🧴' },
   pao: { label: '日用', emoji: '🧴' },
   cleaning: { label: '清潔', emoji: '🧽' },
   filter: { label: '耗材', emoji: '🌀' },
@@ -120,7 +119,8 @@ const SUB_CATEGORY_CONFIG = {
   fresh: ['牛肉羊肉', '生鮮豬肉', '雞肉禽肉', '海鮮魚類', '蝦蟹貝類', '火鍋肉片', '冷凍調理包', '微波熟食', '水餃湯圓', '生鮮時蔬'],
   medicine: ['眼藥水', '人工淚液', '外用藥膏', '感冒退燒', '消炎止痛', '腸胃整腸', '處方藥', '醫療敷料', '隱眼保養液', '防蚊止癢', '常備成藥'],
   supplement: ['綜合維他命', 'B群活力', '維生素C', '深海魚油', '葉黃素', '活性益生菌', '膠原蛋白', '鈣片D3', '滴雞精', '高蛋白粉', '機能保健'],
-  beauty: ['精華液', '乳液面霜', '保濕面膜', '卸妝潔顏', '化妝水噴霧', '緊緻眼霜', '防曬隔離', '唇膏口紅', '粉底彩妝', '美甲護理', '香水香氛'],
+  beauty: ['唇膏口紅', '粉底遮瑕', '眼妝眉彩', '腮紅修容', '妝前定妝', '美甲護理', '香水香氛', '美妝工具', '其他美妝'],
+  skincare: ['精華液', '乳液面霜', '保濕面膜', '卸妝潔顏', '化妝水噴霧', '緊緻眼霜', '防曬護理', '護唇保養', '其他保養'],
   pao: ['洗髮沐浴', '潤髮護髮', '牙膏口腔', '洗手香皂', '身體乳液', '護手滋潤', '刮鬍刀具', '女性護理', '毛巾面巾', '日常消耗'],
   cleaning: ['菜瓜布海綿', '菜瓜布', '洗碗精洗劑', '洗衣精洗衣球', '抹布抹巾', '潔廁去垢', '水垢油垢清', '消毒酒精', '除塵防塵', '除濕防潮', '除蟎噴霧', '地板清潔', '疏通清潔'],
   filter: ['清淨機濾網', '淨水器濾芯', '音波牙刷頭', '集水除濕盒', '掃地機主刷邊刷', '吸塵器耗材', '咖啡機除鈣', '冷氣濾網', '通風濾材'],
@@ -146,7 +146,35 @@ const SUB_CATEGORY_CONFIG = {
 // ==========================================
 // 1.5 智慧分類與細項對應辭典 (SMART_KEYWORD_MAP)
 // ==========================================
+// Match product type before ingredients or claims such as 保濕、精華、防曬.
+// Order also separates makeup removal from makeup, and lip care from lip colour.
+const PERSONAL_CARE_RULES = [
+  { keywords: ['卸妝', '洗面乳', '洗顏霜', '洗顏乳', '潔面', '潔顏', '化妝棉', 'cleansing milk'], emoji: '🫧', cat: 'skincare', subCat: '卸妝潔顏', duration: 180 },
+  { keywords: ['粉底刷', '眼影刷', '腮紅刷', '蜜粉刷', '化妝刷', '彩妝刷', '刷具清潔', '粉撲', '美妝蛋', '睫毛夾', '修眉刀', '美妝工具'], emoji: '🖌️', cat: 'beauty', subCat: '美妝工具' },
+  { keywords: ['指甲油', '光療膠', '美甲片', '護甲油', '指緣油', '指甲精華', '美甲'], emoji: '💅', cat: 'beauty', subCat: '美甲護理', duration: 365 },
+  { keywords: ['口紅', '唇釉', '唇蜜', '唇泥', '唇彩', '染唇', '唇線筆'], pattern: /(?:潤色|有色|變色).*(?:護唇|潤唇)|(?:護唇|潤唇).*(?:潤色|有色|變色)/, emoji: '💄', cat: 'beauty', subCat: '唇膏口紅', duration: 365 },
+  { keywords: ['潤唇膏', '護唇膏', '護唇', '潤唇', '唇膜', '唇部精華'], emoji: '🧴', cat: 'skincare', subCat: '護唇保養', duration: 180 },
+  { keywords: ['唇膏'], emoji: '💄', cat: 'beauty', subCat: '唇膏口紅', duration: 365 },
+  { keywords: ['眼影', '眉筆', '眉粉', '染眉', '睫毛膏', '眼線', '眼妝'], emoji: '👁️', cat: 'beauty', subCat: '眼妝眉彩', duration: 365 },
+  { keywords: ['腮紅', '修容', '打亮', '高光粉'], emoji: '🎨', cat: 'beauty', subCat: '腮紅修容', duration: 365 },
+  { keywords: ['粉底', '氣墊', '粉餅', '遮瑕', 'bb霜', 'cc霜'], emoji: '🎨', cat: 'beauty', subCat: '粉底遮瑕', duration: 365 },
+  { keywords: ['妝前乳', '妝前霜', '妝前精華', '飾底乳', '隔離霜', '隔離乳', '蜜粉', '定妝', '定粧'], emoji: '🎨', cat: 'beauty', subCat: '妝前定妝', duration: 365 },
+  { keywords: ['室內香氛', '居家香氛', '擴香', '香氛蠟燭'], emoji: '🌸', cat: 'home', subCat: '香氛擴香' },
+  { keywords: ['香水', '淡香水', '香精', '古龍水', '香氛噴霧', '香膏'], emoji: '🌸', cat: 'beauty', subCat: '香水香氛', duration: 730 },
+  { keywords: ['防曬', '安耐曬', 'sunscreen'], emoji: '☀️', cat: 'skincare', subCat: '防曬護理', duration: 180 },
+  { keywords: ['眼霜', '眼膠', '眼部精華', '眼部修護霜'], emoji: '👁️', cat: 'skincare', subCat: '緊緻眼霜', duration: 180 },
+  { keywords: ['化妝水', '保濕水', '爽膚水', '精華水', '活泉水', '保濕噴霧'], emoji: '💦', cat: 'skincare', subCat: '化妝水噴霧', duration: 180 },
+  { keywords: ['面膜', '泥膜', '凍膜'], emoji: '🧖', cat: 'skincare', subCat: '保濕面膜', duration: 180 },
+  { keywords: ['身體乳', '身體精華'], emoji: '🧴', cat: 'pao', subCat: '身體乳液', duration: 180 },
+  { keywords: ['護手霜', '護足霜'], emoji: '👐', cat: 'pao', subCat: '護手滋潤', duration: 180 },
+  { keywords: ['護髮精華', '頭皮精華'], emoji: '🧴', cat: 'pao', subCat: '潤髮護髮', duration: 180 },
+  { keywords: ['精華液', '小黑瓶', '小棕瓶', '精華露', '安瓶', '精華'], emoji: '💧', cat: 'skincare', subCat: '精華液', duration: 180 },
+  { keywords: ['乳液', '面霜', '乳霜', '保濕霜', '水凝霜', '日霜', '晚霜'], emoji: '🧴', cat: 'skincare', subCat: '乳液面霜', duration: 180 },
+  { keywords: ['保養品', '護膚品', '保濕'], emoji: '🧴', cat: 'skincare', subCat: '其他保養', duration: 180 },
+  { keywords: ['美妝', '彩妝', '化妝品'], emoji: '💄', cat: 'beauty', subCat: '其他美妝', duration: 365 }
+];
 const SMART_KEYWORD_MAP = [
+  ...PERSONAL_CARE_RULES,
   // 車輛 (vehicle)
   { keywords: ['齒輪油', '變速箱油', '差速器油'], emoji: '🛵', cat: 'vehicle', subCat: '齒輪油' },
   { keywords: ['機油', '机油', '機油芯', '換機油', '換油'], emoji: '🚗', cat: 'vehicle', subCat: '機油' },
@@ -203,88 +231,103 @@ const SMART_KEYWORD_MAP = [
   { keywords: ['遊戲機', 'ps5', 'switch', 'xbox', 'playstation', 'steam deck'], emoji: '🎮', cat: 'warranty', subCat: '遊戲機' },
 
   // 食品 (food)
-  { keywords: [
-    '青菜', '蔬菜', '葉菜', '菠菜', '空心菜', '高麗菜', '花椰菜', '地瓜葉', '大白菜', '芹菜',
-    '萵苣', '豆芽', '小白菜', '青花菜', '綠花椰', '白花椰', '娃娃菜', '青江菜', '油菜',
-    '芥藍', '芥菜', '皇宮菜', '龍鬚菜', '水蓮', '紅鳳菜', '莧菜', '川七', '茼蒿', '美生菜',
-    '蘿蔓', '胡蘿蔔', '紅蘿蔔', '白蘿蔔', '蘿蔔', '洋蔥', '青蔥', '大蔥', '蔥花', '蔥',
-    '大蒜', '蒜頭', '蒜苗', '生薑', '老薑', '薑', '辣椒', '朝天椒', '甜椒', '青椒', '彩椒',
-    '小黃瓜', '黃瓜', '絲瓜', '苦瓜', '冬瓜', '南瓜', '節瓜', '櫛瓜', '佛手瓜', '茄子',
-    '四季豆', '毛豆', '豌豆', '豆莢', '甜豆', '扁豆', '敏豆', '玉米', '玉米筍', '秋葵',
-    '蘆筍', '竹筍', '茭白筍', '綠竹筍', '麻竹筍', '筍', '牛蒡', '蓮藕', '山藥', '地瓜',
-    '馬鈴薯', '芋頭', '香菇', '杏鮑菇', '金針菇', '鴻喜菇', '雪白菇', '秀珍菇', '木耳',
-    '黑木耳', '白木耳', '蘑菇', '洋菇', '九層塔', '香菜'
-  ], emoji: '🥬', cat: 'food', subCat: '青菜' },
+  {
+    keywords: [
+      '青菜', '蔬菜', '葉菜', '菠菜', '空心菜', '高麗菜', '花椰菜', '地瓜葉', '大白菜', '芹菜',
+      '萵苣', '豆芽', '小白菜', '青花菜', '綠花椰', '白花椰', '娃娃菜', '青江菜', '油菜',
+      '芥藍', '芥菜', '皇宮菜', '龍鬚菜', '水蓮', '紅鳳菜', '莧菜', '川七', '茼蒿', '美生菜',
+      '蘿蔓', '胡蘿蔔', '紅蘿蔔', '白蘿蔔', '蘿蔔', '洋蔥', '青蔥', '大蔥', '蔥花', '蔥',
+      '大蒜', '蒜頭', '蒜苗', '生薑', '老薑', '薑', '辣椒', '朝天椒', '甜椒', '青椒', '彩椒',
+      '小黃瓜', '黃瓜', '絲瓜', '苦瓜', '冬瓜', '南瓜', '節瓜', '櫛瓜', '佛手瓜', '茄子',
+      '四季豆', '毛豆', '豌豆', '豆莢', '甜豆', '扁豆', '敏豆', '玉米', '玉米筍', '秋葵',
+      '蘆筍', '竹筍', '茭白筍', '綠竹筍', '麻竹筍', '筍', '牛蒡', '蓮藕', '山藥', '地瓜',
+      '馬鈴薯', '芋頭', '香菇', '杏鮑菇', '金針菇', '鴻喜菇', '雪白菇', '秀珍菇', '木耳',
+      '黑木耳', '白木耳', '蘑菇', '洋菇', '九層塔', '香菜'
+    ], emoji: '🥬', cat: 'food', subCat: '青菜'
+  },
 
-  { keywords: [
-    '水果', '木瓜', '蘋果', '香蕉', '芭樂', '橘子', '柳丁', '葡萄', '奇異果', '芒果', '西瓜',
-    '草莓', '檸檬', '番茄', '鳳梨', '水蜜桃', '哈密瓜', '火龍果', '藍莓', '櫻桃', '水梨',
-    '梨子', '蓮霧', '荔枝', '龍眼', '百香果', '葡萄柚', '柚子', '文旦', '金桔', '金柑',
-    '柿子', '甜柿', '甜瓜', '香瓜', '洋香瓜', '釋迦', '鳳梨釋迦', '酪梨', '無花果',
-    '榴槤', '山竹', '桑椹', '蜜棗', '棗子', '桃子', '李子', '梅子', '楊桃', '枇杷',
-    '椰子', '甘蔗'
-  ], emoji: '🍎', cat: 'food', subCat: '水果' },
+  {
+    keywords: [
+      '水果', '木瓜', '蘋果', '香蕉', '芭樂', '橘子', '柳丁', '葡萄', '奇異果', '芒果', '西瓜',
+      '草莓', '檸檬', '番茄', '鳳梨', '水蜜桃', '哈密瓜', '火龍果', '藍莓', '櫻桃', '水梨',
+      '梨子', '蓮霧', '荔枝', '龍眼', '百香果', '葡萄柚', '柚子', '文旦', '金桔', '金柑',
+      '柿子', '甜柿', '甜瓜', '香瓜', '洋香瓜', '釋迦', '鳳梨釋迦', '酪梨', '無花果',
+      '榴槤', '山竹', '桑椹', '蜜棗', '棗子', '桃子', '李子', '梅子', '楊桃', '枇杷',
+      '椰子', '甘蔗'
+    ], emoji: '🍎', cat: 'food', subCat: '水果'
+  },
 
-  { keywords: [
-    '鮮乳', '牛乳', '羊乳', '保久乳', '全脂乳', '低脂乳', '鮮奶', '牛奶', '優格', '起司',
-    '豆漿', '奶粉', 'milk', '生乳', 'fresh milk', '優酪乳', '燕麥奶', '堅果奶', '黑豆漿', '米漿', '鮮奶油',
-    '乳酪', '奶酪', '起司片', '起司條', '奶油', '牛油', '優格飲', '發酵乳', '養樂多',
-    '布丁', '木瓜牛奶'
-  ], emoji: '🥛', cat: 'food', subCat: '鮮乳' },
+  {
+    keywords: [
+      '鮮乳', '牛乳', '羊乳', '保久乳', '全脂乳', '低脂乳', '鮮奶', '牛奶', '優格', '起司',
+      '豆漿', '奶粉', 'milk', '生乳', 'fresh milk', '優酪乳', '燕麥奶', '堅果奶', '黑豆漿', '米漿', '鮮奶油',
+      '乳酪', '奶酪', '起司片', '起司條', '奶油', '牛油', '優格飲', '發酵乳', '養樂多',
+      '布丁', '木瓜牛奶'
+    ], emoji: '🥛', cat: 'food', subCat: '鮮乳'
+  },
 
-  { keywords: [
-    '咖啡', '咖啡豆', '咖啡粉', '美式', '拿鐵', '濾掛', '濃縮咖啡',
-    '耳掛咖啡', '冷萃', '冰美式', '卡布奇諾', '摩卡', '美式咖啡', '拿鐵咖啡'
-  ], emoji: '☕', cat: 'drinks', subCat: '咖啡豆' },
+  {
+    keywords: [
+      '咖啡', '咖啡豆', '咖啡粉', '美式', '拿鐵', '濾掛', '濃縮咖啡',
+      '耳掛咖啡', '冷萃', '冰美式', '卡布奇諾', '摩卡', '美式咖啡', '拿鐵咖啡'
+    ], emoji: '☕', cat: 'drinks', subCat: '咖啡豆'
+  },
 
-  { keywords: [
-    '蛋', '雞蛋', '鴨蛋', '茶葉蛋', '皮蛋', '鹹蛋', '生鮮蛋', '洗選蛋', '放牧蛋',
-    '土雞蛋', '烏骨雞蛋', '溏心蛋', '溫泉蛋', '水煮蛋', '鵪鶉蛋'
-  ], emoji: '🥚', cat: 'food', subCat: '雞蛋' },
+  {
+    keywords: [
+      '蛋', '雞蛋', '鴨蛋', '茶葉蛋', '皮蛋', '鹹蛋', '生鮮蛋', '洗選蛋', '放牧蛋',
+      '土雞蛋', '烏骨雞蛋', '溏心蛋', '溫泉蛋', '水煮蛋', '鵪鶉蛋'
+    ], emoji: '🥚', cat: 'food', subCat: '雞蛋'
+  },
 
-  { keywords: [
-    '茶', '茶葉', '茶包', '烏龍茶', '綠茶', '紅茶', '普洱茶',
-    '四季春', '青茶', '鐵觀音', '包種茶', '奶茶', '花茶', '菊花茶', '麥茶', '玄米茶'
-  ], emoji: '🍵', cat: 'drinks', subCat: '茶葉茶包' },
+  {
+    keywords: [
+      '茶', '茶葉', '茶包', '烏龍茶', '綠茶', '紅茶', '普洱茶',
+      '四季春', '青茶', '鐵觀音', '包種茶', '奶茶', '花茶', '菊花茶', '麥茶', '玄米茶'
+    ], emoji: '🍵', cat: 'drinks', subCat: '茶葉茶包'
+  },
 
-  { keywords: [
-    '醬油', '鹽', '糖', '油', '醋', '調味料', '胡椒', '沙拉醬', '橄欖油', '辣醬',
-    '味噌', '麻油', '香油', '烏醋', '白醋', '米酒', '料理米酒', '蠔油', '番茄醬',
-    '美乃滋', '芥末', '咖哩', '咖哩塊', '胡椒粉', '胡椒鹽', '辣椒醬', '豆瓣醬',
-    '沙茶醬', '芝麻醬', '烤肉醬', '沙拉油', '葵花油'
-  ], emoji: '🧂', cat: 'food', subCat: '調味料' },
+  {
+    keywords: [
+      '醬油', '鹽', '糖', '油', '醋', '調味料', '胡椒', '沙拉醬', '橄欖油', '辣醬',
+      '味噌', '麻油', '香油', '烏醋', '白醋', '米酒', '料理米酒', '蠔油', '番茄醬',
+      '美乃滋', '芥末', '咖哩', '咖哩塊', '胡椒粉', '胡椒鹽', '辣椒醬', '豆瓣醬',
+      '沙茶醬', '芝麻醬', '烤肉醬', '沙拉油', '葵花油'
+    ], emoji: '🧂', cat: 'food', subCat: '調味料'
+  },
 
-  { keywords: [
-    '零食', '堅果', '餅乾', '巧克力', '洋芋片', '點心', '爆米花', '海苔',
-    '蛋捲', '仙貝', '糖果', '軟糖', '果凍', '肉乾', '豬肉乾', '牛肉乾',
-    '腰果', '核桃', '杏仁', '開心果', '夏威夷豆', '花生'
-  ], emoji: '🍪', cat: 'food', subCat: '零食' },
+  {
+    keywords: [
+      '零食', '堅果', '餅乾', '巧克力', '洋芋片', '點心', '爆米花', '海苔',
+      '蛋捲', '仙貝', '糖果', '軟糖', '果凍', '肉乾', '豬肉乾', '牛肉乾',
+      '腰果', '核桃', '杏仁', '開心果', '夏威夷豆', '花生'
+    ], emoji: '🍪', cat: 'food', subCat: '零食'
+  },
 
-  { keywords: [
-    '牛肉', '豬肉', '雞肉', '雞胸肉', '鮭魚', '蝦', '生鮮肉品', '牛排', '絞肉',
-    '羊肉', '鴨肉', '鵝肉', '松阪豬', '梅花豬', '豬五花', '五花肉', '里肌', '排骨',
-    '培根', '香腸', '火腿', '肉絲', '肉片', '牛腩', '牛腱', '牛五花', '雞腿', '雞翅',
-    '雞柳', '雞排', '貢丸', '肉丸', '魚', '魚排', '魚片', '生魚片', '鱈魚', '鯛魚',
-    '鱸魚', '虱目魚', '鯖魚', '秋刀魚', '吻仔魚', '鮮蝦', '白蝦', '草蝦', '蝦仁',
-    '明蝦', '龍蝦', '蛤蜊', '文蛤', '牡蠣', '蚵仔', '干貝', '透抽', '花枝', '軟絲',
-    '小卷', '中卷', '章魚', '魷魚', '螃蟹', '蟹肉'
-  ], emoji: '🥩', cat: 'food', subCat: '生鮮肉品' },
+  {
+    keywords: [
+      '牛肉', '豬肉', '雞肉', '雞胸肉', '鮭魚', '蝦', '生鮮肉品', '牛排', '絞肉',
+      '羊肉', '鴨肉', '鵝肉', '松阪豬', '梅花豬', '豬五花', '五花肉', '里肌', '排骨',
+      '培根', '香腸', '火腿', '肉絲', '肉片', '牛腩', '牛腱', '牛五花', '雞腿', '雞翅',
+      '雞柳', '雞排', '貢丸', '肉丸', '魚', '魚排', '魚片', '生魚片', '鱈魚', '鯛魚',
+      '鱸魚', '虱目魚', '鯖魚', '秋刀魚', '吻仔魚', '鮮蝦', '白蝦', '草蝦', '蝦仁',
+      '明蝦', '龍蝦', '蛤蜊', '文蛤', '牡蠣', '蚵仔', '干貝', '透抽', '花枝', '軟絲',
+      '小卷', '中卷', '章魚', '魷魚', '螃蟹', '蟹肉'
+    ], emoji: '🥩', cat: 'food', subCat: '生鮮肉品'
+  },
 
-  { keywords: [
-    '麵包', '吐司', '貝果', '可頌', '蛋糕', '鬆餅', '烘焙',
-    '菠蘿麵包', '餐包', '生吐司', '法棍', '歐包', '蛋撻', '蛋塔', '泡芙', '派',
-    '司康', '馬卡龍', '披薩', 'pizza'
-  ], emoji: '🍞', cat: 'food', subCat: '麵包烘焙' },
+  {
+    keywords: [
+      '麵包', '吐司', '貝果', '可頌', '蛋糕', '鬆餅', '烘焙',
+      '菠蘿麵包', '餐包', '生吐司', '法棍', '歐包', '蛋撻', '蛋塔', '泡芙', '派',
+      '司康', '馬卡龍', '披薩', 'pizza'
+    ], emoji: '🍞', cat: 'food', subCat: '麵包烘焙'
+  },
 
   // 日用 (pao)
   { keywords: ['沐浴', '洗髮', '潤髮', '肥皂', '洗沐', '沐浴乳', '洗髮精', '潤髮乳', 'shampoo'], emoji: '🧴', cat: 'pao', subCat: '洗沐' },
-  { keywords: ['防曬', '隔離', '防曬乳', '防曬露', '防曬噴霧'], emoji: '☀️', cat: 'pao', subCat: '防曬' },
-  { keywords: ['精華', '乳液', '面膜', '化妝水', '保濕', '眼霜', '面霜', '精華液', '保養品', '洗面乳', '潔顏乳', '卸妝水', '卸妝油', '化妝棉'], emoji: '✨', cat: 'pao', subCat: '保養' },
-  { keywords: ['護手霜', '護唇膏', '身體乳', '護足霜'], emoji: '👐', cat: 'pao', subCat: '護手霜' },
   { keywords: ['牙膏', '漱口水', '牙線', '牙線棒', 'toothpaste'], emoji: '🪥', cat: 'pao', subCat: '牙膏' },
   { keywords: ['刮鬍刀', '刀頭', '刮鬍泡', '電鬍刀'], emoji: '🪒', cat: 'pao', subCat: '刮鬍刀' },
-  { keywords: ['香水', '淡香水', '香氛', '香膏'], emoji: '🌸', cat: 'pao', subCat: '香水' },
-  { keywords: ['唇膏', '口紅', '粉底', '遮瑕', '眼影', '腮紅', '彩妝'], emoji: '💄', cat: 'pao', subCat: '彩妝' },
 
   // 寵物 (pet)
   { keywords: ['貓糧', '狗糧', '飼料', '乾糧', '無穀飼料'], emoji: '🥣', cat: 'pet', subCat: '乾糧' },
@@ -405,19 +448,6 @@ const SMART_KEYWORD_MAP = [
   { keywords: ['滴雞精', '雞精', '蜆精', '燕窩', '人蔘飲', '冬蟲夏草', '補品'], emoji: '🥣', cat: 'supplement', subCat: '滴雞精', duration: 180 },
   { keywords: ['乳清', '高蛋白粉', '分離乳清', '乳清蛋白', 'myprotein', 'on乳清', '肌酸'], emoji: '🥤', cat: 'supplement', subCat: '高蛋白粉', duration: 180 },
 
-  // 美妝 (beauty)
-  { keywords: ['精華液', '小黑瓶', '小棕瓶', '精華露', '安瓶', '玻尿酸精華', '抗老精華', '美白精華'], emoji: '💧', cat: 'beauty', subCat: '精華液', duration: 180 },
-  { keywords: ['乳液', '面霜', '乳霜', '保濕霜', '水凝霜', '日霜', '晚霜'], emoji: '🧴', cat: 'beauty', subCat: '乳液面霜', duration: 180 },
-  { keywords: ['面膜', '保濕面膜', '泥膜', '凍膜', '黑面膜', '早安面膜'], emoji: '🧖', cat: 'beauty', subCat: '保濕面膜', duration: 180 },
-  { keywords: ['卸妝', '卸妝水', '卸妝油', '卸妝乳', '卸妝膏', '眼唇卸妝', '洗面乳', '洗顏霜', '潔面慕斯'], emoji: '🫧', cat: 'beauty', subCat: '卸妝潔顏', duration: 180 },
-  { keywords: ['化妝水', '保濕水', '爽膚水', '精華水', '噴霧', '活泉水', '保濕噴霧'], emoji: '💦', cat: 'beauty', subCat: '化妝水噴霧', duration: 180 },
-  { keywords: ['眼霜', '眼膠', '眼部精華'], emoji: '👁️', cat: 'beauty', subCat: '緊緻眼霜', duration: 180 },
-  { keywords: ['防曬乳', '防曬露', '隔離霜', '防曬噴霧', '防曬棒', '安耐曬'], emoji: '☀️', cat: 'beauty', subCat: '防曬隔離', duration: 180 },
-  { keywords: ['唇膏', '口紅', '唇釉', '潤唇膏', '護唇膏', '唇蜜', '唇泥'], emoji: '💄', cat: 'beauty', subCat: '唇膏口紅', duration: 365 },
-  { keywords: ['粉底', '粉底液', '氣墊', '氣墊粉餅', '蜜粉', '遮瑕', '腮紅', '眼影', '眉筆', '睫毛膏', '眼線筆'], emoji: '🎨', cat: 'beauty', subCat: '粉底彩妝', duration: 365 },
-  { keywords: ['指甲油', '光療膠', '美甲片', '護甲油', '指緣油'], emoji: '💅', cat: 'beauty', subCat: '美甲護理', duration: 365 },
-  { keywords: ['香水', '淡香水', '香精', '古龍水', '香氛噴霧', 'jo malone', 'diptyque', 'chanel香水'], emoji: '🌸', cat: 'beauty', subCat: '香水香氛', duration: 730 },
-
   // 數位 (digital)
   { keywords: ['快充頭', '充電頭', '豆腐頭', 'gan快充', '充電器', '旅充'], emoji: '🔌', cat: 'digital', subCat: '充電器快充', duration: 730 },
   { keywords: ['充電線', '傳輸線', 'type-c', 'lightning線', 'usb線', '編織線', '快充線'], emoji: '🪢', cat: 'digital', subCat: '傳輸充電線', duration: 365 },
@@ -477,7 +507,11 @@ function matchCategoryAndSubCategory(text, fallbackCat = 'other') {
     return { category: fallbackCat, subCategory: '', emoji: fallbackCat === 'other' ? '📦' : '📌' };
   }
 
-  // 【最優先判定 1】：乳製品/鮮乳 Priority 1 優先攔截 (包含中英日關鍵字，防止「超高溫瞬間殺菌」或白瓶被誤殺成清潔用品)
+  const lower = text.toLowerCase();
+  const personalCare = PERSONAL_CARE_RULES.find(rule => rule.pattern?.test(lower) || rule.keywords.some(kw => lower.includes(kw)));
+  if (personalCare) return { category: personalCare.cat, subCategory: personalCare.subCat, emoji: personalCare.emoji };
+
+  // Read explicit product types first so 牛奶面膜 and cleansing milk stay in skincare.
   const DAIRY_REGEX = /(鮮乳|鮮奶|牛乳|生乳|全脂|低脂|脱脂|脫脂|保久乳|純鮮乳|瑞穗|光泉|義美|林鳳營|初鹿|milk|乳飲品)/i;
   if (DAIRY_REGEX.test(text)) {
     return { category: 'food', subCategory: '鮮乳', emoji: '🥛' };
@@ -489,7 +523,6 @@ function matchCategoryAndSubCategory(text, fallbackCat = 'other') {
     return { category: 'fashion', subCategory: '太陽眼鏡', emoji: '🕶️' };
   }
 
-  const lower = text.toLowerCase();
   let bestMatch = null;
   let bestLen = 0;
 
@@ -609,7 +642,8 @@ function inferItemLifespanOrUsageDate(name, category, subCategory, baseDate = ne
     snack: { days: 60, label: '常備零食點心' },
     cleaning: { days: 60, label: '清潔日用品' },
     pao: { days: 90, label: '洗沐日化品' },
-    beauty: { days: 180, label: '美妝護膚品' },
+    beauty: { days: 180, label: '美妝品' },
+    skincare: { days: 180, label: '保養品' },
     medicine: { days: 180, label: '醫藥常備品' },
     supplement: { days: 180, label: '保健營養品' },
     filter: { days: 90, label: '定期更換耗材' },
@@ -653,7 +687,6 @@ function inferItemLifespanOrUsageDate(name, category, subCategory, baseDate = ne
 // 2. UI 狀態指示器 (輸入框 Placeholder)
 // ==========================================
 function updateNerStatus(status) {
-  modelStatus = status;
   if (typeof document === 'undefined') return;
 
   const input = document.getElementById('smartQuickAddInput');
@@ -765,7 +798,6 @@ async function initModel() {
         aggregation_strategy: 'simple'
       });
       isModelLoading = false;
-      modelStatus = 'ready';
       updateNerStatus('ready');
       console.log('[NLP] ✅ 微型中文實體模型 (RoBERTa/BERT-Tiny) 初始化完成！');
       return nerPipeline;
@@ -775,7 +807,6 @@ async function initModel() {
   } catch (err) {
     console.warn('[NLP] 實體模型載入未完成或處於離線環境，啟用正則表達式備援：', err);
     isModelLoading = false;
-    modelStatus = 'fallback';
     updateNerStatus('fallback');
     return null;
   }
@@ -1185,7 +1216,7 @@ async function parseWithLocalNER(rawInput, baseDate = new Date(), existingItems 
   }
 
   // 上下文參照取得
-  const targetLast = lastCreated || (typeof window !== 'undefined' && window.getLastCreatedItem ? window.getLastCreatedItem() : lastCreatedItem);
+  const targetLast = lastCreated || (typeof window !== 'undefined' && window.getLastCreatedItem ? window.getLastCreatedItem() : null);
   const itemsList = (Array.isArray(existingItems) && existingItems.length > 0)
     ? existingItems
     : (typeof window !== 'undefined' && window.getItems ? window.getItems() : []);
@@ -1614,112 +1645,6 @@ async function parseNaturalInputAsync(rawInput, baseDate = new Date(), existingI
 }
 
 // ==========================================
-// 7. 物品新增與更新操作
-// ==========================================
-function addItem(itemData) {
-  if (!itemData || typeof itemData !== 'object') return null;
-
-  const newId = itemData.id || ('item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
-  const hasEndDate = (itemData.hasEndDate !== false);
-  const startDate = itemData.startDate || formatDate(new Date());
-  const endDate = hasEndDate ? (itemData.endDate || startDate) : null;
-  const warnDays = hasEndDate ? ((typeof itemData.warnDays === 'number') ? itemData.warnDays : 3) : -1;
-  const reminderType = hasEndDate ? (itemData.reminderType || ((warnDays >= 0) ? 'preset' : 'none')) : 'none';
-  const reminderDate = (hasEndDate && warnDays >= 0) ? (itemData.reminderDate || formatDate(offsetDays(new Date(endDate + 'T00:00:00'), -warnDays))) : null;
-  const reminderTime = hasEndDate ? (itemData.reminderTime || '09:00') : '09:00';
-  const durationDays = hasEndDate ? Math.max(1, Math.ceil((new Date(endDate) - new Date(startDate)) / (1000 * 60 * 60 * 24)) || 1) : 1;
-
-  const newItem = {
-    id: newId,
-    name: (itemData.name || '未命名物品').trim(),
-    category: itemData.category || 'other',
-    subCategory: (itemData.subCategory || '').trim(),
-    emoji: itemData.emoji || '📌',
-    image: itemData.image || null,
-    startDate: startDate,
-    hasEndDate: hasEndDate,
-    durationDays: durationDays,
-    endDate: endDate,
-    reminderType: reminderType,
-    reminderDate: reminderDate,
-    reminderTime: reminderTime,
-    warnDays: warnDays,
-    location: (itemData.location || '').trim(),
-    brand: (itemData.brand || '').trim(),
-    notes: (itemData.notes || '').trim(),
-    history: Array.isArray(itemData.history) ? itemData.history : [],
-    createdAt: itemData.createdAt || Date.now()
-  };
-
-  if (typeof items !== 'undefined' && Array.isArray(items)) {
-    items.unshift(newItem);
-  }
-
-  lastCreatedItem = newItem;
-  if (typeof window !== 'undefined' && window.setLastCreatedItem) {
-    window.setLastCreatedItem(newItem);
-  }
-
-  if (typeof saveItems === 'function') saveItems();
-  if (typeof scheduleItemNotification === 'function') {
-    scheduleItemNotification(newItem);
-  }
-  if (typeof renderApp === 'function') renderApp();
-
-  return newItem;
-}
-
-function updateItemByNlp(targetId, updates) {
-  if (!updates || typeof updates !== 'object') return null;
-  let target = null;
-  if (typeof items !== 'undefined' && Array.isArray(items)) {
-    target = items.find(i => i.id === targetId);
-  }
-  if (!target && lastCreatedItem) {
-    target = lastCreatedItem;
-  }
-  if (!target) return null;
-
-  if (updates.name) target.name = updates.name.trim();
-  if (updates.expiryDate) {
-    target.endDate = updates.expiryDate;
-    if (typeof diffDays === 'function' && target.startDate) {
-      target.durationDays = Math.max(1, diffDays(target.startDate, target.endDate));
-    }
-  }
-
-  if (typeof updates.remindDaysBefore === 'number') {
-    target.warnDays = updates.remindDaysBefore;
-    target.reminderType = updates.reminderType || ((target.warnDays >= 0) ? 'preset' : 'none');
-    target.reminderDate = updates.reminderDate || ((target.warnDays >= 0) ? formatDate(offsetDays(new Date(target.endDate + 'T00:00:00'), -target.warnDays)) : null);
-    target.reminderTime = updates.remindTime || target.reminderTime || '15:00';
-  }
-
-  if (updates.category) {
-    target.category = updates.category;
-  }
-  if (updates.subCategory !== undefined) {
-    target.subCategory = updates.subCategory;
-  }
-  if (updates.emoji) {
-    target.emoji = updates.emoji;
-  }
-
-  lastCreatedItem = target;
-  if (typeof window !== 'undefined' && window.setLastCreatedItem) {
-    window.setLastCreatedItem(target);
-  }
-
-  if (typeof saveItems === 'function') saveItems();
-  if (typeof scheduleItemNotification === 'function') {
-    scheduleItemNotification(target);
-  }
-  if (typeof renderApp === 'function') renderApp();
-
-  return target;
-}
-
-// ==========================================
 // 7.5 卡片效期狀態與進度條判定模組 (v1.8.7)
 // ==========================================
 /**
@@ -1792,36 +1717,33 @@ function renderProgressBar(progressBarFill, item) {
   let fillWidth = '100%';
   let status = 'normal';
 
+  let percent = 100;
+  let hasValidStart = false;
+  if (item.startDate) {
+    const start = new Date(item.startDate);
+    if (!isNaN(start.getTime())) {
+      start.setHours(0, 0, 0, 0);
+      const total = Math.max(1, Math.ceil((exp - start) / (1000 * 60 * 60 * 24)));
+      const elapsed = Math.max(0, Math.ceil((today - start) / (1000 * 60 * 60 * 24)));
+      percent = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
+      hasValidStart = true;
+    }
+  }
+
   if (diffDays < 0) {
     // 【情況 A：已過期】diffDays < 0
     status = 'expired';
     bgColor = colors.expired;
     fillWidth = '100%';
-  } else if (diffDays >= 0 && diffDays <= 3) {
-    // 【情況 B：即將到期】diffDays >= 0 且 diffDays <= 3（3天內，包含今天與第3天）
+  } else if (diffDays === 0 || (hasValidStart ? percent >= 70 : diffDays <= 3)) {
+    // 【情況 B：即將到期】已達週期 70%（無開始日時退回 3 天內，或到期當天）
     status = 'warning';
     bgColor = colors.warning;
-    let percent = 100;
-    if (item.startDate) {
-      const start = new Date(item.startDate);
-      start.setHours(0, 0, 0, 0);
-      const total = Math.max(1, Math.ceil((exp - start) / (1000 * 60 * 60 * 24)));
-      const elapsed = Math.max(0, Math.ceil((today - start) / (1000 * 60 * 60 * 24)));
-      percent = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
-    }
     fillWidth = `${percent > 0 ? percent : 20}%`;
   } else {
-    // 【情況 C：安全正常】diffDays > 3（4天、6天、100天以上）
+    // 【情況 C：安全正常】未達 70%
     status = 'normal';
     bgColor = colors.normal;
-    let percent = 100;
-    if (item.startDate) {
-      const start = new Date(item.startDate);
-      start.setHours(0, 0, 0, 0);
-      const total = Math.max(1, Math.ceil((exp - start) / (1000 * 60 * 60 * 24)));
-      const elapsed = Math.max(0, Math.ceil((today - start) / (1000 * 60 * 60 * 24)));
-      percent = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
-    }
     fillWidth = `${percent > 0 ? percent : 15}%`;
   }
 
@@ -1841,14 +1763,15 @@ function renderProgressBar(progressBarFill, item) {
 
 function getItemStatusConfig(item, todayStr) {
   const theme = typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') : 'dark';
-  const isLight = theme === 'light';
   const inkGreen = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--ink-green').trim() || '#355c50' : '#355c50';
   const dueAmber = typeof document !== 'undefined' ? getComputedStyle(document.documentElement).getPropertyValue('--due-amber').trim() || '#a65b10' : '#a65b10';
-  const colors = theme === 'light'
-    ? { normal: inkGreen, warning: dueAmber, expired: '#ff453a', muted: inkGreen, text: '#7d756d' }
-    : theme === 'amoled'
-      ? { normal: inkGreen, warning: dueAmber, expired: '#ff453a', muted: inkGreen, text: '#b6c5bd' }
-      : { normal: inkGreen, warning: dueAmber, expired: '#ff453a', muted: inkGreen, text: 'rgba(255,255,255,.72)' };
+  const colors = {
+    normal: inkGreen,
+    warning: dueAmber,
+    expired: '#ff453a',
+    muted: inkGreen,
+    text: theme === 'light' ? '#7d756d' : theme === 'amoled' ? '#b6c5bd' : 'rgba(255,255,255,.72)'
+  };
   const expDateStr = item ? (item.expiryDate || item.endDate) : null;
   const isCountUp = !item || item.trackingType === 'count_up' || !expDateStr || item.hasEndDate === false;
 
@@ -1873,12 +1796,16 @@ function getItemStatusConfig(item, todayStr) {
   const diffDays = Math.ceil((exp - today) / (1000 * 60 * 60 * 24));
 
   let percent = 100;
+  let hasValidStart = false;
   if (item.startDate) {
     const start = new Date(item.startDate);
-    start.setHours(0, 0, 0, 0);
-    const total = Math.max(1, Math.ceil((exp - start) / (1000 * 60 * 60 * 24)));
-    const elapsed = Math.max(0, Math.ceil((today - start) / (1000 * 60 * 60 * 24)));
-    percent = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
+    if (!isNaN(start.getTime())) {
+      start.setHours(0, 0, 0, 0);
+      const total = Math.max(1, Math.ceil((exp - start) / (1000 * 60 * 60 * 24)));
+      const elapsed = Math.max(0, Math.ceil((today - start) / (1000 * 60 * 60 * 24)));
+      percent = Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
+      hasValidStart = true;
+    }
   }
 
   // 1. 【已過期】diffDays < 0
@@ -1897,8 +1824,8 @@ function getItemStatusConfig(item, todayStr) {
     };
   }
 
-  // 2. 【即將到期】diffDays >= 0 且 diffDays <= 3（3天內，包含今天與第3天）
-  if (diffDays >= 0 && diffDays <= 3) {
+  // 2. 【即將到期】已達週期 70%（無開始日時退回 3 天內，或到期當天）
+  if (diffDays === 0 || (hasValidStart ? percent >= 70 : diffDays <= 3)) {
     const color = colors.warning;
     return {
       statusMark: 'status-warning',
@@ -1936,7 +1863,8 @@ const CATEGORY_MAP_TO_KEY = {
   '生鮮': 'fresh', 'fresh': 'fresh', '生鮮冷凍': 'fresh', '肉品': 'fresh', '海鮮': 'fresh',
   '藥品': 'medicine', 'medicine': 'medicine',
   '保健': 'supplement', 'supplement': 'supplement', '保健品': 'supplement', '營養品': 'supplement',
-  '美妝': 'beauty', 'beauty': 'beauty', '護膚': 'beauty', '保養': 'beauty', '化妝品': 'beauty',
+  '美妝': 'beauty', 'beauty': 'beauty', '化妝品': 'beauty',
+  '保養品': 'skincare', '保養': 'skincare', '護膚': 'skincare', '護膚品': 'skincare', 'skincare': 'skincare',
   '清潔': 'cleaning', 'cleaning': 'cleaning',
   '保固': 'warranty', 'warranty': 'warranty',
   '耗材': 'filter', 'filter': 'filter',
@@ -1969,8 +1897,11 @@ function normalizeCategoryKey(cat) {
 }
 
 if (typeof window !== "undefined") {
- Object.assign(window, { initModel, updateNerStatus, parseWithLocalNER, parseNaturalInput, parseNaturalInputAsync, matchCategoryAndSubCategory, inferItemLifespanOrUsageDate, SMART_KEYWORD_MAP, extractTime, extractDate, extractCleanName, simplifyItemName, renderProgressBar, getItemStatusConfig, DEFAULT_CATEGORIES, SUB_CATEGORY_CONFIG, CATEGORY_MAP_TO_KEY, normalizeCategoryKey });
- window.applyProgressBarStatus = renderProgressBar;
+  // Preserve the editor's preset detail templates for shared-space editors too.
+  const browserCategories = Object.fromEntries(Object.entries(DEFAULT_CATEGORIES).map(([key, category]) =>
+    [key, { ...window.DEFAULT_CATEGORIES?.[key], ...category }]));
+  Object.assign(window, { initModel, updateNerStatus, parseWithLocalNER, parseNaturalInput, parseNaturalInputAsync, matchCategoryAndSubCategory, inferItemLifespanOrUsageDate, SMART_KEYWORD_MAP, extractTime, extractDate, extractCleanName, simplifyItemName, renderProgressBar, getItemStatusConfig, DEFAULT_CATEGORIES: browserCategories, SUB_CATEGORY_CONFIG, CATEGORY_MAP_TO_KEY, normalizeCategoryKey });
+  window.applyProgressBarStatus = renderProgressBar;
 }
 
 if (typeof module !== "undefined" && module.exports) {
