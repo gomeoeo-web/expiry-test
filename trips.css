@@ -19,6 +19,7 @@
 :root body .trips-page-root .trips-quick-action-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   min-width: 0;
   padding: 10px 10px;
@@ -30,7 +31,7 @@
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
   transition: transform 170ms cubic-bezier(.22, 1, .36, 1), filter 150ms ease, border-color 160ms ease, box-shadow 170ms ease, background-color 160ms ease;
@@ -165,7 +166,7 @@
   background: var(--ios-surface-elevated);
   border: 1.5px solid var(--ios-border-strong);
   color: var(--ios-text-primary);
-  font-size: 13.2px;
+  font-size: 14.5px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -328,7 +329,7 @@
 }
 
 .trips-sync-pill {
-  font-size: 13.2px;
+  font-size: 14.5px;
   color: var(--ios-text-secondary);
   display: inline-flex;
   align-items: center;
@@ -469,7 +470,7 @@
   height: 19px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: 12.6px;
+  font-size: 13.9px;
   background: var(--ios-surface-elevated);
   color: var(--ios-text-primary);
 }
@@ -598,7 +599,7 @@
   color: var(--ios-text-primary);
   border-radius: 999px;
   padding: 5px 10px;
-  font-size: 13.2px;
+  font-size: 14.5px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -721,7 +722,9 @@
   flex-shrink: 0;
 }
 :root body .trips-page-root .trips-time-input {
-  display: block !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   width: auto !important;
   min-width: 108px;
   height: 34px !important;
@@ -734,11 +737,11 @@
   -webkit-text-fill-color: var(--ios-text-primary) !important;
   border: 1px solid var(--ios-border-strong) !important;
   border-radius: 10px !important;
-  padding: 5px 10px !important;
+  padding: 0 10px !important;
   font-size: 15.5px !important;
   font-weight: 600 !important;
   font-family: inherit;
-  text-align: left !important;
+  text-align: center !important;
   color-scheme: light;
 }
 :root body .trips-page-root .trips-time-input::-webkit-datetime-edit,
@@ -749,10 +752,18 @@
 :root body .trips-page-root .trips-time-input::-webkit-datetime-edit-text {
   color: var(--ios-text-primary) !important;
   -webkit-text-fill-color: var(--ios-text-primary) !important;
+  text-align: center !important;
 }
 :root body .trips-page-root .trips-time-input::-webkit-date-and-time-value {
-  display: block !important;
-  text-align: left !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: normal !important;
+  text-align: center !important;
   color: var(--ios-text-primary) !important;
   -webkit-text-fill-color: var(--ios-text-primary) !important;
 }
@@ -774,7 +785,7 @@
 }
 
 .trips-provider-pill {
-  font-size: 12.6px;
+  font-size: 13.9px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--ios-surface-elevated);
@@ -844,7 +855,7 @@
   color: var(--ios-text-primary);
 }
 .trips-stop-time {
-  font-size: 13.2px;
+  font-size: 14.5px;
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 999px;
@@ -960,7 +971,7 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 12.6px;
+  font-size: 13.9px;
   color: var(--ios-text-secondary);
 }
 .trips-transit-chip {
@@ -969,7 +980,7 @@
   gap: 4px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 12.6px;
+  font-size: 13.9px;
   font-weight: 600;
   color: #ffffff;
   background: #3b7ea1;
@@ -1148,26 +1159,39 @@
 }
 :root body #tripsSheetsHost input[type="date"].trips-input,
 :root body #tripsSheetsHost input[type="time"].trips-input {
-  display: block !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   height: 42px !important;
   min-height: 42px !important;
   line-height: normal !important;
-  padding: 8px 12px !important;
+  padding: 0 12px !important;
   background: var(--ios-surface-elevated) !important;
   background-color: var(--ios-surface-elevated) !important;
   color: var(--ios-text-primary) !important;
   -webkit-text-fill-color: var(--ios-text-primary) !important;
   border: 1px solid var(--ios-border-strong) !important;
   border-radius: 14px !important;
-  text-align: left !important;
+  text-align: center !important;
   color-scheme: light;
 }
 :root body #tripsSheetsHost input[type="date"].trips-input::-webkit-datetime-edit,
-:root body #tripsSheetsHost input[type="time"].trips-input::-webkit-datetime-edit,
+:root body #tripsSheetsHost input[type="time"].trips-input::-webkit-datetime-edit {
+  text-align: center !important;
+  color: var(--ios-text-primary) !important;
+  -webkit-text-fill-color: var(--ios-text-primary) !important;
+}
 :root body #tripsSheetsHost input[type="date"].trips-input::-webkit-date-and-time-value,
 :root body #tripsSheetsHost input[type="time"].trips-input::-webkit-date-and-time-value {
-  display: block !important;
-  text-align: left !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: normal !important;
+  text-align: center !important;
   color: var(--ios-text-primary) !important;
   -webkit-text-fill-color: var(--ios-text-primary) !important;
 }
@@ -1927,7 +1951,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  font-size: 12.1px;
+  font-size: 13.3px;
   font-weight: 700;
   background: var(--ios-surface-elevated);
   color: var(--ios-text-secondary);
@@ -2124,7 +2148,7 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 13.2px;
+  font-size: 14.5px;
   color: var(--ios-text-secondary);
 }
 .trips-expiry-badge {
@@ -2133,7 +2157,7 @@
   gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 12.1px;
+  font-size: 13.3px;
   font-weight: 700;
   background: rgba(53, 92, 80, 0.12);
   color: #2c5b4c;
@@ -2384,7 +2408,7 @@
   gap: 6px;
 }
 .trips-day-manage-sub {
-  font-size: 13.2px;
+  font-size: 14.5px;
   color: var(--ios-text-secondary);
 }
 :root body #tripsSheetsHost .trips-soft-btn.danger.confirm-active {

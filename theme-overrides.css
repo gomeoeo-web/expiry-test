@@ -1417,7 +1417,7 @@ html {
 :root body .ios-modal-backdrop :is(input[type="date"], input[type="time"])::-webkit-datetime-edit {
   color: var(--ios-text-primary) !important;
   -webkit-text-fill-color: currentColor !important;
-  text-align: left;
+  text-align: center;
 }
 :root body .nlp-reminder-time-grid {
   display: grid;
@@ -1443,8 +1443,14 @@ html {
 :root body .icon-picker-option { flex-shrink: 0; min-height: var(--form-control-height); padding: 12px 16px; gap: 12px; }
 :root body :is(.ios-modal-header, .icon-picker-dialog header) .btn-modal-close { width: 40px; height: 40px; }
 :root body .ios-modal-backdrop :is(input[type="date"], input[type="time"])::-webkit-date-and-time-value {
-  text-align: left !important;
-  justify-content: flex-start !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 /* One moving background; all original content stays above it. The white

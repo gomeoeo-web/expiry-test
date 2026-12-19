@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-My9Q42aQFKwhBC8cHc3F8CyLJQR9PA7NrkXHgBIWBY8=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-WqYeXeUe6MF6XonvoKSEcuJCKe1Z4VTrCrMAfiuOOtw=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-My9Q42aQFKwhBC8cHc3F8CyLJQR9PA7NrkXHgBIWBY8=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-Q66sh5KK/C/AF42shFKJUBr+xZVpMhkiusehW6NuijM=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -10574,53 +10574,63 @@
         const reducedNavigationMotion = matchMedia('(prefers-reduced-motion: reduce)');
         let lastY = Math.max(0, window.scrollY), direction = 0, intent = 0;
         let headerDistance = 1, dockDistance = 1, viewportWidth = innerWidth;
-        let hidden = false, frame = 0, motions = [], motionVersion = 0;
+        let headerHidden = false, dockHidden = false, frame = 0;
+        const activeMotions = new Map();
         const mobileNavigation = matchMedia('(max-width: 600px)');
         function protectedNavigation() {
           const focused = document.activeElement;
           return isAnyModalOpen() || stickyHeader.contains(focused) ||
             (floatingIslandDock.contains(focused) && focused.matches(':focus-visible'));
         }
-        function setHidden(next, immediate = false) {
-          if (next === hidden && !immediate) return;
-          hidden = next;
-          const version = ++motionVersion;
-          const elements = mobileNavigation.matches ? [stickyHeader, floatingIslandDock] : [floatingIslandDock];
-          const from = elements.map(element => getComputedStyle(element).transform);
-          motions.forEach(animation => animation.cancel());
-          motions = [];
-          stickyHeader.classList.remove('header-hidden');
-          floatingIslandDock.classList.remove('dock-hidden');
-          stickyHeader.style.setProperty('--nav-offset', next ? `${-headerDistance}px` : '0px');
-          floatingIslandDock.style.setProperty('--nav-offset', next ? `${dockDistance}px` : '0px');
-          for (const element of elements) {
-            element.style.setProperty('--nav-opacity', '1');
-            element.dataset.navigationState = next ? 'hidden' : 'visible';
-          }
+        function applyNavTarget(element, next, distance, hiddenClass, immediate) {
+          const prevAnim = activeMotions.get(element);
+          const from = getComputedStyle(element).transform;
+          if (prevAnim) { prevAnim.cancel(); activeMotions.delete(element); }
+          element.classList.remove(hiddenClass);
+          element.style.setProperty('--nav-offset', next ? `${element === stickyHeader ? -distance : distance}px` : '0px');
+          element.style.setProperty('--nav-opacity', '1');
+          element.dataset.navigationState = next ? 'hidden' : 'visible';
           if (!immediate && !reducedNavigationMotion.matches) {
-            motions = elements.map((element, index) => element.animate([
-              { transform: from[index] },
-              { transform: element === stickyHeader ? `translate3d(0, ${next ? -headerDistance : 0}px, 0)` : `translate3d(-50%, ${next ? dockDistance : 0}px, 0)` }
-            ], { duration: next ? 380 : 300, easing: 'cubic-bezier(.4,0,.2,1)' }));
+            const toTransform = element === stickyHeader
+              ? `translate3d(0, ${next ? -distance : 0}px, 0)`
+              : `translate3d(-50%, ${next ? distance : 0}px, 0)`;
+            const anim = element.animate([{ transform: from }, { transform: toTransform }], {
+              duration: next ? 380 : 300,
+              easing: 'cubic-bezier(.4,0,.2,1)'
+            });
+            activeMotions.set(element, anim);
+            anim.finished.catch(() => { }).then(() => {
+              if (activeMotions.get(element) !== anim) return;
+              activeMotions.delete(element);
+              element.classList.toggle(hiddenClass, next);
+            });
+          } else {
+            element.classList.toggle(hiddenClass, next);
           }
-          Promise.all(motions.map(animation => animation.finished.catch(() => { }))).then(() => {
-            if (version !== motionVersion) return;
-            stickyHeader.classList.toggle('header-hidden', next && mobileNavigation.matches);
-            floatingIslandDock.classList.toggle('dock-hidden', next);
-            motions = [];
-          });
+        }
+        function setHidden(nextHeader, nextDock = nextHeader, immediate = false) {
+          if (!document.body.classList.contains('trips-page-active')) nextDock = nextHeader;
+          const headerTarget = mobileNavigation.matches ? nextHeader : false;
+          if (headerTarget !== headerHidden || immediate) {
+            headerHidden = headerTarget;
+            applyNavTarget(stickyHeader, headerTarget, headerDistance, 'header-hidden', immediate || !mobileNavigation.matches);
+          }
+          if (nextDock !== dockHidden || immediate) {
+            dockHidden = nextDock;
+            applyNavTarget(floatingIslandDock, nextDock, dockDistance, 'dock-hidden', immediate);
+          }
         }
         function measure() {
           const nextHeader = stickyHeader.offsetHeight + (parseFloat(getComputedStyle(stickyHeader).top) || 0) + 10;
           const nextDock = floatingIslandDock.offsetHeight + (parseFloat(getComputedStyle(floatingIslandDock).bottom) || 0) + 16;
           if (nextHeader === headerDistance && nextDock === dockDistance) return;
           headerDistance = nextHeader; dockDistance = nextDock;
-          setHidden(hidden, true);
+          setHidden(headerHidden, dockHidden, true);
         }
         function revealNavigation() {
           direction = intent = 0;
           lastY = Math.max(0, window.scrollY);
-          setHidden(false);
+          setHidden(false, false);
         }
         function update() {
           frame = 0;
@@ -10628,6 +10638,7 @@
           const y = Math.max(0, Math.min(window.scrollY, maxY));
           const delta = y - lastY;
           lastY = y;
+          const isTrips = document.body.classList.contains('trips-page-active');
           if (protectedNavigation() || y <= 8 || maxY === 0) { revealNavigation(); return; }
           if (!delta) return;
           const nextDirection = Math.sign(delta);
@@ -10635,8 +10646,9 @@
           direction = nextDirection;
           // Direction hysteresis avoids flicker from tiny reversals and rubber-band scroll.
           if (Math.abs(intent) < 12) return;
-          if (intent < 0) setHidden(false);
-          else if (y > 32) setHidden(true);
+          const nextHeader = intent < 0 ? false : (y > 32 ? true : headerHidden);
+          const nextDock = isTrips ? (y > 32 ? true : dockHidden) : nextHeader;
+          setHidden(nextHeader, nextDock);
           intent = 0;
         }
         stickyHeader.classList.add('scroll-linked-navigation');

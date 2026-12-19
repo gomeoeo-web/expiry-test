@@ -1038,12 +1038,31 @@ window.installExpiryTrips = function (app) {
           if (pts.length < 2) continue;
           drewStep = true;
           const isWalk = step.travelMode === 'WALK';
-          const color = isWalk ? '#8e8e93' : (isValidHexColor(step.color) ? step.color.trim() : legFallbackColor);
-          const weight = isDimmed ? (isWalk ? 2.5 : 3) : (isFocused ? (isWalk ? 4 : 6) : (isWalk ? 3.5 : 5));
-          const opacity = isDimmed ? 0.28 : (isWalk ? 0.85 : 0.95);
-          routeLayers.push(window.L.polyline(pts, {
-            color, weight, opacity, dashArray: isWalk ? '5 7' : null
-          }).addTo(map));
+          if (isWalk) {
+            const walkWeight = isDimmed ? 3 : (isFocused ? 5.5 : 4.5);
+            const walkDash = '1 9';
+            routeLayers.push(window.L.polyline(pts, {
+              color: '#ffffff',
+              weight: walkWeight + 2.5,
+              opacity: isDimmed ? 0.22 : 0.92,
+              dashArray: walkDash,
+              lineCap: 'round'
+            }).addTo(map));
+            routeLayers.push(window.L.polyline(pts, {
+              color: '#1a73e8',
+              weight: walkWeight,
+              opacity: isDimmed ? 0.35 : 0.98,
+              dashArray: walkDash,
+              lineCap: 'round'
+            }).addTo(map));
+          } else {
+            const color = isValidHexColor(step.color) ? step.color.trim() : legFallbackColor;
+            const weight = isDimmed ? 3 : (isFocused ? 6 : 5);
+            const opacity = isDimmed ? 0.28 : 0.95;
+            routeLayers.push(window.L.polyline(pts, {
+              color, weight, opacity, lineCap: 'round'
+            }).addTo(map));
+          }
         }
         if (drewStep) return;
       }
@@ -1196,7 +1215,7 @@ window.installExpiryTrips = function (app) {
 
     // 開車／步行不依賴出發時間與停留時間，移出快取鍵避免微調時間重算；大眾運輸保留時間軸資訊
     const cacheKey = mode === 'transit'
-      ? `${mode}|${day.startTime}|${stops.map((s) => `${s.lat},${s.lng},${s.stayMin}`).join(';')}`
+      ? `${mode}|${day.startTime}|${stops.map((s) => `${s.lat},${s.lng},${s.stayMin},${s.arriveTime || ''}`).join(';')}`
       : `${mode}|v2|${stops.map((s) => `${s.lat},${s.lng}`).join(';')}`;
     if (routeCache.has(cacheKey)) {
       isRouteLoading = false;
@@ -1250,6 +1269,12 @@ window.installExpiryTrips = function (app) {
       let googleHits = 0;
       let allGoogleOk = true;
       for (let i = 0; i < stops.length - 1; i++) {
+        if (/^([01]\d|2[0-3]):[0-5]\d$/.test(stops[i].arriveTime || '')) {
+          const [ah, am] = stops[i].arriveTime.split(':').map(Number);
+          const baseDate = new Date(cursorMs + 8 * 3600000);
+          baseDate.setUTCHours(ah, am, 0, 0);
+          cursorMs = baseDate.getTime() - 8 * 3600000;
+        }
         if (i > 0) cursorMs += (stops[i].stayMin || 60) * 60000;
         const legKey = transitLegCacheKey(trip, stops[i], stops[i + 1], cursorMs, day);
         const cachedLeg = transitLegCache.get(legKey);
@@ -1695,6 +1720,13 @@ window.installExpiryTrips = function (app) {
         <label class="trips-field">移至第幾天
           <select id="tripsEditDaySelect" class="trips-select"></select>
         </label>
+        <div class="trips-field">
+          <span>抵達時間（選填，留空則依路線自動推算）</span>
+          <div class="trips-input-row">
+            <input type="time" id="tripsEditArriveTime" class="trips-input" />
+            <button type="button" class="trips-soft-btn" id="tripsEditClearArriveBtn" style="white-space:nowrap;">自動推算</button>
+          </div>
+        </div>
         <div class="trips-field">
           <span>停留時間（分鐘）</span>
           <input type="number" id="tripsEditStay" class="trips-input" min="5" max="1440" step="5" />
@@ -2144,12 +2176,12 @@ window.installExpiryTrips = function (app) {
     if (!store.trips.length) {
       listEl.innerHTML = `
         <div class="trips-empty-box">
-          <button type="button" class="trips-empty-plus-btn" id="tripsEmptyAddBtn" aria-label="新增旅程">
+          <button type="button" class="trips-empty-plus-btn" id="tripsEmptyNewTripBtn" aria-label="新增旅程">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <p class="trips-empty-hint">新增旅程或透過邀請碼加入</p>
         </div>`;
-      document.getElementById('tripsEmptyAddBtn')?.addEventListener('click', () => openTripFormSheet(''));
+      listEl.querySelector('#tripsEmptyNewTripBtn')?.addEventListener('click', () => openTripFormSheet(''));
       notifyLayoutHeight();
       return;
     }
@@ -2310,7 +2342,7 @@ window.installExpiryTrips = function (app) {
         triggerTransientClass(wrap, pendingDayMotion, 240);
         pendingDayMotion = '';
       }
-      document.getElementById('tripsEmptyAddBtn')?.addEventListener('click', () => openSearchSheet());
+      wrap.querySelector('#tripsEmptyAddBtn')?.addEventListener('click', () => openSearchSheet());
       notifyLayoutHeight();
       return;
     }
@@ -2322,6 +2354,9 @@ window.installExpiryTrips = function (app) {
     pendingStopMotion = null;
 
     day.stops.forEach((stop, idx) => {
+      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(stop.arriveTime || '')) {
+        cursor = parseHHMM(stop.arriveTime);
+      }
       const startStr = formatHHMM(cursor);
       const endStr = formatHHMM(cursor + (stop.stayMin || 60));
       cursor += (stop.stayMin || 60);
@@ -2799,7 +2834,7 @@ window.installExpiryTrips = function (app) {
       <button type="button" class="trips-search-item is-entering" style="--stagger-delay:${Math.min(i * 28, 140)}ms;" data-pick-place="${i}">
         <div style="min-width:0;">
           <div style="font-size:16.1px;font-weight:700;">${esc(p.name)}</div>
-          <div style="font-size:13.2px;color:var(--ios-text-secondary);margin-top:2px;">${esc(p.addr || `${p.lat}, ${p.lng}`)}</div>
+          <div style="font-size:14.5px;color:var(--ios-text-secondary);margin-top:2px;">${esc(p.addr || `${p.lat}, ${p.lng}`)}</div>
         </div>
         <span class="trips-provider-pill ${res.provider === 'google' ? 'google' : ''}">${tagText}</span>
       </button>
@@ -2831,6 +2866,8 @@ window.installExpiryTrips = function (app) {
     editingStopIdx = idx;
     editingStopId = stop.id;
     document.getElementById('tripsEditName').value = stop.name || '';
+    const arriveInput = document.getElementById('tripsEditArriveTime');
+    if (arriveInput) arriveInput.value = stop.arriveTime || '';
     document.getElementById('tripsEditStay').value = String(stop.stayMin || 60);
     document.getElementById('tripsEditNote').value = stop.note || '';
     const daySel = document.getElementById('tripsEditDaySelect');
@@ -2854,6 +2891,34 @@ window.installExpiryTrips = function (app) {
   });
   document.getElementById('tripsEditStay')?.addEventListener('input', (e) => {
     syncStayChipHighlight(e.target.value);
+  });
+  function computeAutoArriveTime(day, stopIdx) {
+    if (!day || !Array.isArray(day.stops) || stopIdx < 0) return day?.startTime || '09:30';
+    let cursor = parseHHMM(day.startTime);
+    for (let i = 0; i < stopIdx && i < day.stops.length; i++) {
+      const s = day.stops[i];
+      if (/^([01]\d|2[0-3]):[0-5]\d$/.test(s.arriveTime || '')) {
+        cursor = parseHHMM(s.arriveTime);
+      }
+      cursor += (s.stayMin || 60);
+      cursor += (currentRouteLegs[i]?.durationMin || 0);
+    }
+    return formatHHMM(cursor);
+  }
+  document.getElementById('tripsEditClearArriveBtn')?.addEventListener('click', () => {
+    const day = getActiveDay();
+    if (!day) return;
+    const realIdx = editingStopId ? day.stops.findIndex((s) => s.id === editingStopId) : editingStopIdx;
+    if (realIdx < 0) return;
+    const stop = day.stops[realIdx];
+    const arriveInput = document.getElementById('tripsEditArriveTime');
+    if (arriveInput) arriveInput.value = computeAutoArriveTime(day, realIdx);
+    const stayInput = document.getElementById('tripsEditStay');
+    if (stayInput && (!stayInput.value || Number(stayInput.value) < 5)) {
+      const fallbackStay = String(stop?.stayMin || 60);
+      stayInput.value = fallbackStay;
+      syncStayChipHighlight(fallbackStay);
+    }
   });
 
   // =========================================================================
@@ -3311,6 +3376,9 @@ window.installExpiryTrips = function (app) {
         : (routeCache.get(cacheKey)?.legs || []);
       let cursor = parseHHMM(day.startTime);
       day.stops.forEach((s, idx) => {
+        if (/^([01]\d|2[0-3]):[0-5]\d$/.test(s.arriveTime || '')) {
+          cursor = parseHHMM(s.arriveTime);
+        }
         const startStr = formatHHMM(cursor);
         const endStr = formatHHMM(cursor + (s.stayMin || 60));
         cursor += (s.stayMin || 60);
@@ -3859,7 +3927,9 @@ window.installExpiryTrips = function (app) {
     const name = document.getElementById('tripsEditName').value.trim();
     if (!name) { app.toast('請輸入景點名稱'); return; }
     const stay = parseInt(document.getElementById('tripsEditStay').value, 10);
+    const rawArrive = (document.getElementById('tripsEditArriveTime')?.value || '').trim();
     stop.name = name.slice(0, 120);
+    stop.arriveTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawArrive) ? rawArrive : '';
     stop.stayMin = Number.isFinite(stay) ? Math.min(1440, Math.max(5, stay)) : 60;
     stop.note = document.getElementById('tripsEditNote').value.trim().slice(0, 500);
     stop.updatedAt = Date.now();
