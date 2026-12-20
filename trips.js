@@ -7,10 +7,54 @@ window.installExpiryTrips = function (app) {
   const ROUTE_CACHE_KEY = 'lifespan_trips_route_cache_v2';
   const PLACE_CACHE_KEY = 'lifespan_trips_place_cache_v1';
   const EDITOR_PROFILE_KEY = 'lifespan_shared_editor_profile_v1';
+  const NAV_APP_PREF_KEY = 'lifespan_trips_nav_app_v1';
   const ROUTE_CACHE_TTL_MS = 7 * 86400000;
   const PLACE_CACHE_TTL_MS = 24 * 3600000;
   const INVITE_PREFIX = 'trip-v1:';
   const esc = app.escape || ((s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+
+  function isAppleDevice() {
+    const ua = navigator.userAgent || '';
+    if (/Android/i.test(ua)) return false;
+    return /iPhone|iPad|iPod|Macintosh/i.test(ua) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  }
+
+  function getNavAppPref() {
+    if (!isAppleDevice()) return 'google';
+    try {
+      const v = localStorage.getItem(NAV_APP_PREF_KEY);
+      if (v === 'google' || v === 'apple' || v === 'ask') return v;
+    } catch {}
+    return 'ask';
+  }
+
+  function setNavAppPref(val) {
+    if (!isAppleDevice()) return;
+    const next = (val === 'google' || val === 'apple' || val === 'ask') ? val : 'ask';
+    try { localStorage.setItem(NAV_APP_PREF_KEY, next); } catch {}
+  }
+
+  function buildSingleStopNavUrl(stop, mode, provider = 'google') {
+    const dest = `${stop.lat},${stop.lng}`;
+    if (provider === 'apple') {
+      const dirflg = mode === 'transit' ? 'r' : mode === 'foot' ? 'w' : 'd';
+      return `https://maps.apple.com/?daddr=${encodeURIComponent(dest)}&dirflg=${dirflg}`;
+    }
+    const gMode = mode === 'transit' ? 'transit' : mode === 'foot' ? 'walking' : 'driving';
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=${gMode}`;
+  }
+
+  function buildMultiStopNavUrl(stops, mode, provider = 'google') {
+    const origin = `${stops[0].lat},${stops[0].lng}`;
+    const dest = `${stops.at(-1).lat},${stops.at(-1).lng}`;
+    if (provider === 'apple') {
+      const dirflg = mode === 'transit' ? 'r' : mode === 'foot' ? 'w' : 'd';
+      return `https://maps.apple.com/?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(dest)}&dirflg=${dirflg}`;
+    }
+    const waypoints = stops.slice(1, -1).map((s) => `${s.lat},${s.lng}`).join('|');
+    const gMode = mode === 'transit' ? 'transit' : mode === 'foot' ? 'walking' : 'driving';
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ''}&travelmode=${gMode}`;
+  }
 
   // 6 款精緻旅遊圓形預設封面插畫（免外部圖片、離線可用、支援自訂照片覆蓋）
   const COVER_PRESETS = {
@@ -308,8 +352,9 @@ window.installExpiryTrips = function (app) {
   let activeDayIndex = 0;
   let activeStopId = null;
   let activeLegIdx = -1;
+  let activeStepRef = null;
   const busStepRoadCache = new Map();
-  const LEG_PALETTE = ['#2563eb', '#0d9488', '#d97706', '#7c3aed', '#db2777', '#059669'];
+  const LEG_PALETTE = ['#3b6fb6', '#2a857a', '#b87635', '#6e52a8', '#b04b7a', '#2f855a'];
   let pickOnMapMode = false;
   let mapExpanded = false;
   let activeTileRegion = ''; // 'tw' | 'world'
@@ -429,8 +474,9 @@ window.installExpiryTrips = function (app) {
     return day?.travelMode || trip?.data?.travelMode || 'driving';
   }
 
-  // 台灣常見捷運／軌道系統英文路線名轉繁體中文
+  // 台灣常見捷運／台鐵／高鐵／軌道系統英文路線與車種名轉繁體中文
   const TRANSIT_LINE_ZH = [
+    // 台北／新北／桃園／台中／高雄捷運與輕軌
     [/^Tamsui[- ]Xinyi Line$/i, '淡水信義線'],
     [/^Bannan Line$/i, '板南線'],
     [/^Songshan[- ]Xindian Line$/i, '松山新店線'],
@@ -441,11 +487,40 @@ window.installExpiryTrips = function (app) {
     [/^Airport Line$/i, '桃園機捷'],
     [/^Dan[hH]ai\s*(LRT|Light Rail)$/i, '淡海輕軌'],
     [/^Ankeng\s*(LRT|Light Rail)$/i, '安坑輕軌'],
-    [/^Taiwan High Speed Rail$|^THSR$/i, '台灣高鐵'],
-    [/^Taiwan Railways$|^TRA$/i, '台鐵'],
+    [/^Kaohsiung\s*(LRT|Light Rail)$/i, '高雄輕軌'],
+    // 高鐵
+    [/^Taiwan High Speed Rail$|^THSR$|^HSR$/i, '台灣高鐵'],
+    // 台鐵車種與幹線／支線
+    [/^Taiwan Railways(\s+Administration)?$|^TRA$/i, '台鐵'],
+    [/^Tze[- ]?Chiang\s*3000.*$/i, '自強 3000'],
+    [/^Tze[- ]?Chiang(\s+Limited)?(\s+Express)?$/i, '自強號'],
+    [/^Puyuma(\s+Express)?$/i, '普悠瑪'],
+    [/^Taroko(\s+Express)?$/i, '太魯閣'],
+    [/^Chu[- ]?Kuang(\s+Express)?$/i, '莒光號'],
+    [/^Fu[- ]?Hsing(\s+Semi)?(\s+Express)?$/i, '復興號'],
+    [/^Fast\s+Local(\s+Train)?$|^Local\s+Express(\s+Train)?$/i, '區間快'],
+    [/^Local(\s+Train)?$/i, '區間車'],
+    [/^West(ern|\s+Coast)\s+Line$/i, '西部幹線'],
+    [/^East(ern|\s+Coast)\s+Line$/i, '東部幹線'],
+    [/^Mountain\s+Line$/i, '山線'],
+    [/^Coast(al)?\s+Line$/i, '海線'],
+    [/^Yilan\s+Line$/i, '宜蘭線'],
+    [/^North[- ]?Link\s+Line$/i, '北迴線'],
+    [/^Taitung\s+Line$/i, '台東線'],
+    [/^South[- ]?Link\s+Line$/i, '南迴線'],
+    [/^Pingxi(\/Shen'?ao)?\s+Line$/i, '平溪線'],
+    [/^Shen'?ao\s+Line$/i, '深澳線'],
+    [/^Neiwan\s+Line$/i, '內灣線'],
+    [/^Liujia\s+Line$/i, '六家線'],
+    [/^Jiji\s+Line$/i, '集集線'],
+    [/^Shalun\s+Line$/i, '沙崙線'],
+    // 常見色線
     [/^Green Line$/i, '綠線'],
     [/^Red Line$/i, '紅線'],
-    [/^Orange Line$/i, '橘線']
+    [/^Orange Line$/i, '橘線'],
+    [/^Blue Line$/i, '藍線'],
+    [/^Brown Line$/i, '棕線'],
+    [/^Yellow Line$/i, '黃線']
   ];
   function localizeTransitLineName(raw) {
     const name = String(raw || '').trim();
@@ -1015,6 +1090,23 @@ window.installExpiryTrips = function (app) {
     }
   }
 
+  function pickTransitStepColor(step, fallback = '#2b6cb0') {
+    if (!step) return fallback;
+    const vt = String(step.vehicleType || '').toUpperCase();
+    const zh = localizeTransitLineName(step.lineName || '');
+    if (vt === 'BUS' || vt === 'INTERCITY_BUS' || vt === 'TROLLEYBUS' || vt === 'SHUTTLE') return '#2f855a';
+    if (vt === 'HIGH_SPEED_TRAIN' || /高鐵|THSR|HSR/i.test(zh)) return '#c25e28';
+    if (
+      vt === 'HEAVY_RAIL' || vt === 'COMMUTER_TRAIN' || vt === 'RAIL' ||
+      /台鐵|TRA|Taiwan Railways|自強|區間|莒光|普悠瑪|太魯閣|復興|西部幹線|東部幹線|山線|海線|宜蘭線|北迴線|台東線|南迴線|平溪|深澳|內灣|六家|集集|沙崙/i.test(zh)
+    ) {
+      return '#b87635';
+    }
+    if (isValidHexColor(step.color)) return step.color.trim();
+    if (vt === 'TRAM' || vt === 'LIGHT_RAIL') return '#2a857a';
+    return fallback;
+  }
+
   function drawRouteLegsOnMap(legs, stops, mode) {
     if (!map || !window.L) return;
     clearRouteLayers();
@@ -1023,6 +1115,27 @@ window.installExpiryTrips = function (app) {
     // OSRM 多站路線把完整道路折線放在 legs[0].coords，後續段落不應重複補畫點對點直線斜線
     const hasCombinedOverview = legs[0]?.coords?.length >= 2 && legs.slice(1).every((l) => !l.coords?.length && !l.encodedPolyline);
     const hasActiveLeg = activeLegIdx >= 0 && activeLegIdx < legs.length;
+    const isDarkTheme = document.documentElement.getAttribute('data-theme') !== 'light';
+    const routeCasingColor = isDarkTheme ? '#0f1722' : '#ffffff';
+
+    const pushRouteWithCasing = (pts, { color, weight, opacity, dashArray = null, dimmed = false }) => {
+      routeLayers.push(window.L.polyline(pts, {
+        color: routeCasingColor,
+        weight: weight + 3.5,
+        opacity: dimmed ? 0.16 : 0.92,
+        dashArray,
+        lineCap: 'round',
+        lineJoin: 'round'
+      }).addTo(map));
+      routeLayers.push(window.L.polyline(pts, {
+        color,
+        weight,
+        opacity,
+        dashArray,
+        lineCap: 'round',
+        lineJoin: 'round'
+      }).addTo(map));
+    };
 
     legs.forEach((leg, i) => {
       if (!leg) return;
@@ -1031,68 +1144,68 @@ window.installExpiryTrips = function (app) {
       const legFallbackColor = LEG_PALETTE[i % LEG_PALETTE.length];
 
       if (mode === 'transit' && Array.isArray(leg.steps) && leg.steps.length) {
+        const hasActiveStep = activeStepRef && activeStepRef.legIdx === i && Array.isArray(activeStepRef.stepIndices) && activeStepRef.stepIndices.length > 0;
         let drewStep = false;
-        for (const step of leg.steps) {
+        leg.steps.forEach((step, sIdx) => {
           const pts = (Array.isArray(step.roadCoords) && step.roadCoords.length >= 2)
             ? step.roadCoords
             : (step.encodedPolyline ? decodePolyline(step.encodedPolyline) : []);
-          if (pts.length < 2) continue;
+          if (pts.length < 2) return;
           drewStep = true;
+          const isSelectedStep = hasActiveStep && activeStepRef.stepIndices.includes(sIdx);
+          const stepDimmed = isDimmed || (hasActiveStep && !isSelectedStep);
+          const stepFocused = isFocused && (!hasActiveStep || isSelectedStep);
           const isWalk = step.travelMode === 'WALK';
           if (isWalk) {
-            const walkWeight = isDimmed ? 3 : (isFocused ? 5.5 : 4.5);
-            const walkDash = '1 9';
-            routeLayers.push(window.L.polyline(pts, {
-              color: '#ffffff',
-              weight: walkWeight + 2.5,
-              opacity: isDimmed ? 0.22 : 0.92,
-              dashArray: walkDash,
-              lineCap: 'round'
-            }).addTo(map));
-            routeLayers.push(window.L.polyline(pts, {
-              color: '#1a73e8',
+            const walkWeight = stepDimmed ? 3 : (stepFocused ? 5.5 : 4.5);
+            pushRouteWithCasing(pts, {
+              color: '#2f6fe4',
               weight: walkWeight,
-              opacity: isDimmed ? 0.35 : 0.98,
-              dashArray: walkDash,
-              lineCap: 'round'
-            }).addTo(map));
+              opacity: stepDimmed ? 0.22 : 0.95,
+              dashArray: '1 9',
+              dimmed: stepDimmed
+            });
           } else {
-            const color = isValidHexColor(step.color) ? step.color.trim() : legFallbackColor;
-            const weight = isDimmed ? 3 : (isFocused ? 6 : 5);
-            const opacity = isDimmed ? 0.28 : 0.95;
-            routeLayers.push(window.L.polyline(pts, {
-              color, weight, opacity, lineCap: 'round'
-            }).addTo(map));
+            const color = pickTransitStepColor(step, legFallbackColor);
+            const weight = stepDimmed ? 3.5 : (stepFocused ? 7 : 5.5);
+            const opacity = stepDimmed ? 0.22 : (stepFocused ? 0.98 : 0.94);
+            pushRouteWithCasing(pts, { color, weight, opacity, dimmed: stepDimmed });
           }
-        }
+        });
         if (drewStep) return;
       }
       if (leg.coords && leg.coords.length >= 2) {
-        routeLayers.push(window.L.polyline(leg.coords, {
+        pushRouteWithCasing(leg.coords, {
           color: legFallbackColor,
-          weight: isDimmed ? 3 : (isFocused ? 5.5 : 4.5),
-          opacity: isDimmed ? 0.28 : 0.92,
-          dashArray: mode === 'foot' ? '5 7' : null
-        }).addTo(map));
+          weight: isDimmed ? 3.5 : (isFocused ? 6.5 : 5.5),
+          opacity: isDimmed ? 0.28 : 0.95,
+          dashArray: mode === 'foot' ? '5 7' : null,
+          dimmed: isDimmed
+        });
         return;
       }
       if (leg.encodedPolyline) {
         const pts = decodePolyline(leg.encodedPolyline);
         if (pts.length >= 2) {
-          routeLayers.push(window.L.polyline(pts, {
+          pushRouteWithCasing(pts, {
             color: legFallbackColor,
-            weight: isDimmed ? 3 : (isFocused ? 5.5 : 4.5),
-            opacity: isDimmed ? 0.28 : 0.92,
-            dashArray: mode === 'foot' ? '5 7' : null
-          }).addTo(map));
+            weight: isDimmed ? 3.5 : (isFocused ? 6.5 : 5.5),
+            opacity: isDimmed ? 0.28 : 0.95,
+            dashArray: mode === 'foot' ? '5 7' : null,
+            dimmed: isDimmed
+          });
           return;
         }
       }
       if (i > 0 && (leg.coveredByOverview || hasCombinedOverview)) return;
       if (stops[i] && stops[i + 1]) {
-        routeLayers.push(window.L.polyline([[stops[i].lat, stops[i].lng], [stops[i + 1].lat, stops[i + 1].lng]], {
-          color: legFallbackColor, weight: isDimmed ? 2.5 : 3.5, opacity: isDimmed ? 0.25 : 0.8, dashArray: '6 8'
-        }).addTo(map));
+        pushRouteWithCasing([[stops[i].lat, stops[i].lng], [stops[i + 1].lat, stops[i + 1].lng]], {
+          color: legFallbackColor,
+          weight: isDimmed ? 3 : 4,
+          opacity: isDimmed ? 0.25 : 0.88,
+          dashArray: '6 8',
+          dimmed: isDimmed
+        });
       }
     });
   }
@@ -1447,6 +1560,7 @@ window.installExpiryTrips = function (app) {
       }
     }
     activeLegIdx = -1;
+    activeStepRef = null;
     drawRouteLegsOnMap(legs, stops, mode);
     renderTimeline();
     renderMarkers(fitBounds);
@@ -1602,6 +1716,7 @@ window.installExpiryTrips = function (app) {
               <div class="trips-map-actions">
                 <button type="button" class="trips-chip-btn" id="tripsPickMapBtn">點地圖</button>
                 <button type="button" class="trips-chip-btn" id="tripsExpandMapBtn">展開</button>
+                <button type="button" class="trips-chip-btn" id="tripsNavPrefBtn" hidden>導航：詢問</button>
                 <button type="button" class="trips-chip-btn gmap" id="tripsGmapRouteBtn">Google 導航</button>
               </div>
             </div>
@@ -1726,10 +1841,14 @@ window.installExpiryTrips = function (app) {
           <h3>編輯景點細節</h3>
           <button type="button" class="trips-soft-btn" data-close-sheet="tripsEditStopSheet">關閉</button>
         </div>
-        <label class="trips-field">景點名稱<input type="text" id="tripsEditName" class="trips-input" maxlength="120" /></label>
-        <label class="trips-field">移至第幾天
-          <select id="tripsEditDaySelect" class="trips-select"></select>
-        </label>
+        <div class="trips-field">
+          <span>地點</span>
+          <div class="trips-input-row">
+            <input type="text" id="tripsEditName" class="trips-input" maxlength="120" placeholder="輸入地點名稱或貼上 Google 連結" />
+            <button type="button" class="trips-soft-btn" id="tripsEditPlaceSearchBtn" style="white-space:nowrap;">搜尋</button>
+          </div>
+          <div id="tripsEditPlaceResults" class="trips-edit-place-results"></div>
+        </div>
         <div class="trips-field">
           <span>抵達時間（選填，留空則依路線自動推算）</span>
           <div class="trips-input-row">
@@ -1739,15 +1858,20 @@ window.installExpiryTrips = function (app) {
         </div>
         <div class="trips-field">
           <span>停留時間（分鐘）</span>
-          <input type="number" id="tripsEditStay" class="trips-input" min="5" max="1440" step="5" />
-          <div class="trips-stay-chips" id="tripsStayChips">
-            <button type="button" class="trips-stay-chip" data-stay-min="30">30 分</button>
-            <button type="button" class="trips-stay-chip" data-stay-min="60">60 分</button>
-            <button type="button" class="trips-stay-chip" data-stay-min="90">90 分</button>
-            <button type="button" class="trips-stay-chip" data-stay-min="120">2 小時</button>
-            <button type="button" class="trips-stay-chip" data-stay-min="180">3 小時</button>
+          <div class="trips-stay-row">
+            <input type="number" id="tripsEditStay" class="trips-input" min="5" max="1440" step="5" />
+            <div class="trips-stay-chips" id="tripsStayChips">
+              <button type="button" class="trips-stay-chip" data-stay-min="30">30 分</button>
+              <button type="button" class="trips-stay-chip" data-stay-min="60">60 分</button>
+              <button type="button" class="trips-stay-chip" data-stay-min="90">90 分</button>
+              <button type="button" class="trips-stay-chip" data-stay-min="120">2 小時</button>
+              <button type="button" class="trips-stay-chip" data-stay-min="180">3 小時</button>
+            </div>
           </div>
         </div>
+        <label class="trips-field">移至第幾天
+          <select id="tripsEditDaySelect" class="trips-select"></select>
+        </label>
         <label class="trips-field">備註（訂位編號、必吃、門票等）<textarea id="tripsEditNote" class="trips-textarea" maxlength="500" placeholder="選填備註…"></textarea></label>
         <div class="trips-input-row" style="justify-content:flex-end;">
           <button type="button" class="trips-btn-secondary" data-close-sheet="tripsEditStopSheet">取消</button>
@@ -1834,6 +1958,39 @@ window.installExpiryTrips = function (app) {
         </div>
       </div>
     </div>
+
+    <!-- Sheet 9: Apple 裝置導航地圖選擇與偏好設定 -->
+    <div class="trips-sheet-backdrop" id="tripsNavSheet">
+      <div class="trips-sheet" role="dialog" aria-modal="true" aria-label="導航地圖設定與選擇">
+        <div class="trips-sheet-handle"></div>
+        <div class="trips-sheet-header">
+          <h3 id="tripsNavSheetTitle">選擇導航地圖</h3>
+          <button type="button" class="trips-soft-btn" data-close-sheet="tripsNavSheet">關閉</button>
+        </div>
+        <div id="tripsNavLaunchSection" hidden>
+          <div class="trips-hint" id="tripsNavLaunchHint">請選擇要開啟的外部導航 App（不影響內建地圖與路線計算）。</div>
+          <div class="trips-nav-choice-list">
+            <a class="trips-nav-choice-btn gmap" id="tripsNavGoogleLink" href="#" target="_blank" rel="noopener noreferrer">
+              <span class="trips-nav-choice-main" id="tripsNavGoogleLabel">Google 地圖</span>
+              <span class="trips-nav-choice-sub" id="tripsNavGoogleSub">開啟 Google 地圖導航</span>
+            </a>
+            <a class="trips-nav-choice-btn apple" id="tripsNavAppleLink" href="#" target="_blank" rel="noopener noreferrer">
+              <span class="trips-nav-choice-main" id="tripsNavAppleLabel">Apple 地圖</span>
+              <span class="trips-nav-choice-sub" id="tripsNavAppleSub">開啟 Apple 內建地圖導航</span>
+            </a>
+          </div>
+        </div>
+        <div class="trips-nav-pref-block">
+          <div class="trips-nav-pref-label">Apple 裝置預設導航偏好</div>
+          <div class="trips-mode-seg trips-nav-pref-seg" id="tripsNavPrefSeg" role="group" aria-label="預設導航地圖">
+            <button type="button" class="trips-mode-btn" data-nav-pref="ask">每次詢問</button>
+            <button type="button" class="trips-mode-btn" data-nav-pref="google">Google 地圖</button>
+            <button type="button" class="trips-mode-btn" data-nav-pref="apple">Apple 地圖</button>
+          </div>
+          <div class="trips-hint" style="margin-top:6px;">僅切換點擊外部導航時開啟的 App；3 個以上景點的多點路線在 Apple 裝置會保留選單讓您選擇。</div>
+        </div>
+      </div>
+    </div>
   `;
   document.body.appendChild(sheetsHost);
 
@@ -1870,24 +2027,24 @@ window.installExpiryTrips = function (app) {
     let walkSec = 0;
     let walkFallbackMin = 0;
     let walkHasSec = false;
-    let walkCount = 0;
+    let walkIndices = [];
 
     const flushWalk = () => {
-      if (!walkCount) return;
+      if (!walkIndices.length) return;
       const mins = walkHasSec ? Math.max(1, Math.round(walkSec / 60)) : Math.max(1, walkFallbackMin);
-      merged.push({ kind: 'walk', durationMin: mins });
+      merged.push({ kind: 'walk', durationMin: mins, stepIndices: walkIndices });
       walkSec = 0;
       walkFallbackMin = 0;
       walkHasSec = false;
-      walkCount = 0;
+      walkIndices = [];
     };
 
-    for (const st of steps || []) {
+    (steps || []).forEach((st, idx) => {
       if (st.travelMode === 'TRANSIT' && st.lineName) {
         flushWalk();
-        merged.push({ kind: 'transit', step: st });
+        merged.push({ kind: 'transit', step: st, stepIndices: [idx] });
       } else {
-        walkCount++;
+        walkIndices.push(idx);
         if (Number.isFinite(st.durationSec) && st.durationSec > 0) {
           walkSec += st.durationSec;
           walkHasSec = true;
@@ -1895,7 +2052,7 @@ window.installExpiryTrips = function (app) {
           walkFallbackMin += Math.max(1, Number(st.durationMin) || 1);
         }
       }
-    }
+    });
     flushWalk();
     return merged;
   }
@@ -2387,12 +2544,10 @@ window.installExpiryTrips = function (app) {
           ${stop.note ? `<div class="trips-stop-note">${esc(stop.note)}</div>` : ''}
           <div class="trips-stop-footer">
             <div class="trips-stop-tools">
-              <button type="button" class="trips-soft-btn trips-order-btn" data-stop-act="up" data-idx="${idx}" data-stop-id="${esc(stop.id)}" aria-label="上移景點" ${idx === 0 ? 'disabled' : ''}>↑</button>
-              <button type="button" class="trips-soft-btn trips-order-btn" data-stop-act="down" data-idx="${idx}" data-stop-id="${esc(stop.id)}" aria-label="下移景點" ${idx === day.stops.length - 1 ? 'disabled' : ''}>↓</button>
               <button type="button" class="trips-soft-btn" data-stop-act="edit" data-idx="${idx}" data-stop-id="${esc(stop.id)}">編輯</button>
               <button type="button" class="trips-soft-btn danger ${confirmDeleteStopId === stop.id ? 'confirm-active' : ''}" data-stop-act="del" data-idx="${idx}" data-stop-id="${esc(stop.id)}">${confirmDeleteStopId === stop.id ? '確定刪除？' : '刪除'}</button>
             </div>
-            <a class="trips-soft-btn gmap" href="https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}" target="_blank" rel="noopener noreferrer" data-stop-nav="1">Google 導航 ↗</a>
+            <a class="trips-soft-btn gmap" href="${buildSingleStopNavUrl(stop, mode, getNavAppPref() === 'apple' ? 'apple' : 'google')}" target="_blank" rel="noopener noreferrer" data-stop-nav="1" data-stop-id="${esc(stop.id)}">導航至景點 ↗</a>
           </div>
         </article>
       `;
@@ -2405,15 +2560,18 @@ window.installExpiryTrips = function (app) {
         if (mode === 'transit' && Array.isArray(leg.steps) && leg.steps.length) {
           const compactSteps = summarizeTransitStepsForDisplay(leg.steps);
           stepsHtml = compactSteps.map((item) => {
+            const indicesKey = (item.stepIndices || []).join(',');
+            const isStepFocused = Boolean(activeStepRef && activeStepRef.legIdx === idx && activeStepRef.indicesKey === indicesKey);
+            const isStepDimmed = Boolean(activeStepRef && activeStepRef.legIdx === idx && activeStepRef.indicesKey !== indicesKey);
             if (item.kind === 'transit') {
               const st = item.step;
-              const bg = isValidHexColor(st.color) ? st.color.trim() : '#3b7ea1';
+              const bg = pickTransitStepColor(st, '#2b6cb0');
               const ink = pickContrastInk(bg);
               const zhLine = localizeTransitLineName(st.lineName);
               const stopsText = st.departureStop && st.arrivalStop ? ` ${st.departureStop}→${st.arrivalStop}` : (st.stopCount ? ` ${st.stopCount}站` : '');
-              return `<span class="trips-transit-chip" style="background:${bg};color:${ink};-webkit-text-fill-color:${ink};">${esc(zhLine)}${esc(stopsText)}</span>`;
+              return `<span role="button" tabindex="0" class="trips-transit-chip ${isStepFocused ? 'is-step-focused' : ''} ${isStepDimmed ? 'is-step-dimmed' : ''}" data-leg-idx="${idx}" data-step-indices="${indicesKey}" title="點擊僅顯示此段路線" style="background:${bg};color:${ink};-webkit-text-fill-color:${ink};">${esc(zhLine)}${esc(stopsText)}</span>`;
             }
-            return `<span class="trips-walk-chip">步行 ${item.durationMin}分</span>`;
+            return `<span role="button" tabindex="0" class="trips-walk-chip ${isStepFocused ? 'is-step-focused' : ''} ${isStepDimmed ? 'is-step-dimmed' : ''}" data-leg-idx="${idx}" data-step-indices="${indicesKey}" title="點擊僅顯示此段步行路線">步行 ${item.durationMin}分</span>`;
           }).join('<span aria-hidden="true">›</span>');
         } else if (leg.summary) {
           stepsHtml = `<span>${esc(leg.summary)}</span>`;
@@ -2445,14 +2603,64 @@ window.installExpiryTrips = function (app) {
 
     document.getElementById('tripsAddNextStopBtn')?.addEventListener('click', () => openSearchSheet());
 
+    const syncLegAndChipSelection = () => {
+      wrap.querySelectorAll('.trips-leg-row[data-leg-idx]').forEach((el) => {
+        el.classList.toggle('active', Number(el.dataset.legIdx) === activeLegIdx);
+      });
+      wrap.querySelectorAll('.trips-transit-chip[data-leg-idx][data-step-indices], .trips-walk-chip[data-leg-idx][data-step-indices]').forEach((chip) => {
+        const lIdx = Number(chip.dataset.legIdx);
+        const key = chip.dataset.stepIndices || '';
+        const focused = Boolean(activeStepRef && activeStepRef.legIdx === lIdx && activeStepRef.indicesKey === key);
+        const dimmed = Boolean(activeStepRef && activeStepRef.legIdx === lIdx && activeStepRef.indicesKey !== key);
+        chip.classList.toggle('is-step-focused', focused);
+        chip.classList.toggle('is-step-dimmed', dimmed);
+      });
+    };
+
+    wrap.querySelectorAll('.trips-transit-chip[data-leg-idx][data-step-indices], .trips-walk-chip[data-leg-idx][data-step-indices]').forEach((chip) => {
+      const toggleStepFocus = (e) => {
+        e.stopPropagation();
+        const lIdx = Number(chip.dataset.legIdx);
+        const indicesKey = chip.dataset.stepIndices || '';
+        const stepIndices = indicesKey.split(',').map(Number).filter(Number.isInteger);
+        if (!Number.isInteger(lIdx) || !stepIndices.length) return;
+        const already = activeStepRef && activeStepRef.legIdx === lIdx && activeStepRef.indicesKey === indicesKey;
+        if (already) {
+          activeStepRef = null;
+          activeLegIdx = -1;
+        } else {
+          activeStepRef = { legIdx: lIdx, stepIndices, indicesKey };
+          activeLegIdx = lIdx;
+        }
+        syncLegAndChipSelection();
+        drawRouteLegsOnMap(currentRouteLegs, day.stops, mode);
+        if (activeStepRef && map && window.L) {
+          const pts = [];
+          for (const sIdx of stepIndices) {
+            const st = currentRouteLegs[lIdx]?.steps?.[sIdx];
+            const sp = (Array.isArray(st?.roadCoords) && st.roadCoords.length >= 2)
+              ? st.roadCoords
+              : (st?.encodedPolyline ? decodePolyline(st.encodedPolyline) : []);
+            pts.push(...sp);
+          }
+          if (pts.length >= 2) {
+            try { map.fitBounds(window.L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 }); } catch {}
+          }
+        }
+      };
+      chip.addEventListener('click', toggleStepFocus);
+      chip.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleStepFocus(e); }
+      });
+    });
+
     wrap.querySelectorAll('.trips-leg-row[data-leg-idx]').forEach((row) => {
       const focusLeg = () => {
         const idx = Number(row.dataset.legIdx);
         if (!Number.isInteger(idx)) return;
+        activeStepRef = null;
         activeLegIdx = activeLegIdx === idx ? -1 : idx;
-        wrap.querySelectorAll('.trips-leg-row[data-leg-idx]').forEach((el) => {
-          el.classList.toggle('active', Number(el.dataset.legIdx) === activeLegIdx);
-        });
+        syncLegAndChipSelection();
         drawRouteLegsOnMap(currentRouteLegs, day.stops, mode);
         if (activeLegIdx >= 0 && map && window.L) {
           const leg = currentRouteLegs[activeLegIdx];
@@ -2479,8 +2687,27 @@ window.installExpiryTrips = function (app) {
       row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focusLeg(); } });
     });
 
+    wrap.querySelectorAll('[data-stop-nav]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        if (!isAppleDevice()) return;
+        const pref = getNavAppPref();
+        if (pref !== 'ask') return;
+        const liveDay = getActiveDay();
+        const stop = liveDay?.stops?.find((s) => s.id === link.dataset.stopId);
+        if (!stop) return;
+        e.preventDefault();
+        openNavSheet({
+          kind: 'single',
+          stop,
+          mode: getDayTravelMode(getActiveTrip(), liveDay)
+        });
+      });
+    });
+
+    let suppressCardClickUntil = 0;
     wrap.querySelectorAll('.trips-stop-card').forEach((card) => {
       card.addEventListener('click', (e) => {
+        if (Date.now() < suppressCardClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
         if (e.target.closest('[data-stop-act], [data-stop-nav]')) return;
         const liveDay = getActiveDay();
         if (!liveDay) return;
@@ -2500,6 +2727,132 @@ window.installExpiryTrips = function (app) {
         }
         renderTimeline();
         snapStopCardBelowMap(sid);
+      });
+
+      // 長按景點卡片拖曳上下排序
+      let holdTimer = null;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let pointerId = null;
+      let fromIdx = -1;
+      let targetIdx = -1;
+      let cardSnapshots = [];
+
+      const clearDropHints = () => {
+        wrap.querySelectorAll('.trips-stop-card').forEach((el) => {
+          el.classList.remove('is-drop-before', 'is-drop-after', 'is-drag-shifted');
+          if (el !== card) el.style.transform = '';
+        });
+      };
+
+      const cancelHold = () => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      };
+
+      const endDrag = (commit) => {
+        cancelHold();
+        if (!dragging) return;
+        dragging = false;
+        suppressCardClickUntil = Date.now() + 200;
+        card.classList.remove('is-dragging');
+        card.style.transform = '';
+        clearDropHints();
+        try { if (pointerId !== null) card.releasePointerCapture(pointerId); } catch {}
+        pointerId = null;
+
+        if (commit && fromIdx >= 0 && targetIdx >= 0 && targetIdx !== fromIdx) {
+          const liveTrip = getActiveTrip();
+          const liveDay = getActiveDay();
+          if (liveTrip && liveDay && fromIdx < liveDay.stops.length && targetIdx < liveDay.stops.length) {
+            clearConfirmDelete();
+            const [moved] = liveDay.stops.splice(fromIdx, 1);
+            liveDay.stops.splice(targetIdx, 0, moved);
+            pendingStopMotion = { [moved.id]: targetIdx < fromIdx ? 'is-stop-up' : 'is-stop-down' };
+            markTripDirtyAndScheduleSync(liveTrip);
+            computeRouteAndRender(false, { debounceMs: 500 });
+            app.toast(`已移至第 ${targetIdx + 1} 站`);
+          }
+        }
+        fromIdx = -1;
+        targetIdx = -1;
+        cardSnapshots = [];
+      };
+
+      card.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('[data-stop-act], [data-stop-nav], button, a')) return;
+        const liveDay = getActiveDay();
+        if (!liveDay || liveDay.stops.length < 2) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        pointerId = e.pointerId;
+        cancelHold();
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          const allCards = [...wrap.querySelectorAll('.trips-stop-card')];
+          fromIdx = allCards.indexOf(card);
+          if (fromIdx < 0) return;
+          targetIdx = fromIdx;
+          cardSnapshots = allCards.map((el) => {
+            const r = el.getBoundingClientRect();
+            return { el, top: r.top, bottom: r.bottom, height: r.height, mid: (r.top + r.bottom) / 2 };
+          });
+          dragging = true;
+          card.classList.add('is-dragging');
+          card.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
+          try { navigator.vibrate?.(18); } catch {}
+          try { card.setPointerCapture(pointerId); } catch {}
+        }, 260);
+      });
+
+      card.addEventListener('pointermove', (e) => {
+        if (holdTimer && !dragging) {
+          if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) cancelHold();
+          return;
+        }
+        if (!dragging || e.pointerId !== pointerId) return;
+        e.preventDefault();
+        const dy = e.clientY - startY;
+        card.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
+        const curMid = cardSnapshots[fromIdx].mid + dy;
+        let nextIdx = fromIdx;
+        for (let i = 0; i < cardSnapshots.length; i++) {
+          if (i < fromIdx && curMid < cardSnapshots[i].mid) { nextIdx = i; break; }
+          if (i > fromIdx && curMid > cardSnapshots[i].mid) { nextIdx = i; }
+        }
+        if (nextIdx !== targetIdx) {
+          targetIdx = nextIdx;
+          try { navigator.vibrate?.(8); } catch {}
+          const shiftDist = Math.round((cardSnapshots[fromIdx]?.height || 96) + 12);
+          cardSnapshots.forEach((snap, i) => {
+            if (i === fromIdx) return;
+            snap.el.classList.remove('is-drop-before', 'is-drop-after');
+            if (targetIdx < fromIdx && i >= targetIdx && i < fromIdx) {
+              snap.el.classList.add('is-drag-shifted');
+              snap.el.style.transform = `translate3d(0, ${shiftDist}px, 0)`;
+            } else if (targetIdx > fromIdx && i > fromIdx && i <= targetIdx) {
+              snap.el.classList.add('is-drag-shifted');
+              snap.el.style.transform = `translate3d(0, ${-shiftDist}px, 0)`;
+            } else {
+              snap.el.classList.remove('is-drag-shifted');
+              snap.el.style.transform = '';
+            }
+          });
+          if (targetIdx !== fromIdx && cardSnapshots[targetIdx]) {
+            cardSnapshots[targetIdx].el.classList.add(targetIdx < fromIdx ? 'is-drop-before' : 'is-drop-after');
+          }
+        }
+      });
+
+      card.addEventListener('pointerup', (e) => {
+        if (e.pointerId !== pointerId && pointerId !== null) return;
+        if (dragging) endDrag(true);
+        else cancelHold();
+      });
+      card.addEventListener('pointercancel', () => {
+        if (dragging) endDrag(false);
+        else cancelHold();
       });
     });
 
@@ -2859,13 +3212,53 @@ window.installExpiryTrips = function (app) {
     });
   }
 
-  // 編輯景點（支援跨天搬移與快速停留時間膠囊）
+  // 編輯景點（支援跨天搬移、Google 地點搜尋更換與快速停留時間膠囊）
   let editingStopIdx = -1;
   let editingStopId = '';
+  let editingPickedPlace = null;
+  let editSearchReqSeq = 0;
   function syncStayChipHighlight(val) {
     const num = Number(val);
     document.querySelectorAll('#tripsStayChips [data-stay-min]').forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.stayMin) === num);
+    });
+  }
+  async function runEditPlaceSearch() {
+    const input = document.getElementById('tripsEditName');
+    const results = document.getElementById('tripsEditPlaceResults');
+    const q = (input?.value || '').trim();
+    if (!q || !results) { app.toast('請輸入要搜尋的地點'); return; }
+    const mySeq = ++editSearchReqSeq;
+    results.innerHTML = `<div class="trips-hint">搜尋「${esc(q)}」中…</div>`;
+    const res = await searchPlaces(q);
+    if (mySeq !== editSearchReqSeq) return;
+    if (res.provider === 'error') {
+      results.innerHTML = `<div class="trips-hint warn">${esc(res.message)}</div>`;
+      return;
+    }
+    if (!res.places.length) {
+      results.innerHTML = `<div class="trips-hint warn">找不到「${esc(q)}」，請試著輸入更完整的地名或 Google 地圖連結。</div>`;
+      return;
+    }
+    const tagText = res.provider === 'google' ? 'Google 地點' : res.provider === 'link' ? '連結解析' : '免費圖資';
+    results.innerHTML = res.places.map((p, i) => `
+      <button type="button" class="trips-search-item is-entering" style="--stagger-delay:${Math.min(i * 28, 140)}ms;" data-edit-pick-place="${i}">
+        <div style="min-width:0;">
+          <div style="font-size:15.5px;font-weight:700;">${esc(p.name)}</div>
+          <div style="font-size:14.2px;color:var(--ios-text-secondary);margin-top:2px;">${esc(p.addr || `${p.lat}, ${p.lng}`)}</div>
+        </div>
+        <span class="trips-provider-pill ${res.provider === 'google' ? 'google' : ''}">${tagText}</span>
+      </button>
+    `).join('');
+    results.querySelectorAll('[data-edit-pick-place]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const picked = res.places[Number(btn.dataset.editPickPlace)];
+        if (!picked) return;
+        editingPickedPlace = picked;
+        if (input) input.value = picked.name || '';
+        results.innerHTML = '';
+        app.toast(`已選取地點：${picked.name}`);
+      });
     });
   }
   function openEditStopSheet(idx) {
@@ -2875,6 +3268,10 @@ window.installExpiryTrips = function (app) {
     if (!trip || !stop) return;
     editingStopIdx = idx;
     editingStopId = stop.id;
+    editingPickedPlace = null;
+    editSearchReqSeq += 1;
+    const editResults = document.getElementById('tripsEditPlaceResults');
+    if (editResults) editResults.innerHTML = '';
     document.getElementById('tripsEditName').value = stop.name || '';
     const arriveInput = document.getElementById('tripsEditArriveTime');
     if (arriveInput) arriveInput.value = stop.arriveTime || '';
@@ -3882,19 +4279,119 @@ window.installExpiryTrips = function (app) {
     }, 300);
   });
 
+  function syncNavPrefUi() {
+    const isApple = isAppleDevice();
+    const pref = getNavAppPref();
+    const prefBtn = document.getElementById('tripsNavPrefBtn');
+    const routeBtn = document.getElementById('tripsGmapRouteBtn');
+    if (prefBtn) {
+      prefBtn.hidden = !isApple;
+      if (isApple) {
+        prefBtn.textContent = pref === 'apple' ? '導航：Apple' : pref === 'google' ? '導航：Google' : '導航：詢問';
+      }
+    }
+    if (routeBtn) {
+      routeBtn.textContent = !isApple
+        ? 'Google 導航'
+        : pref === 'apple'
+          ? '路線導航'
+          : pref === 'google'
+            ? 'Google 導航'
+            : '路線導航';
+    }
+    document.querySelectorAll('#tripsNavPrefSeg [data-nav-pref]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.navPref === pref);
+    });
+  }
+
+  function openNavSheet(opts = {}) {
+    const titleEl = document.getElementById('tripsNavSheetTitle');
+    const launchEl = document.getElementById('tripsNavLaunchSection');
+    const hintEl = document.getElementById('tripsNavLaunchHint');
+    const gLink = document.getElementById('tripsNavGoogleLink');
+    const gLabel = document.getElementById('tripsNavGoogleLabel');
+    const gSub = document.getElementById('tripsNavGoogleSub');
+    const aLink = document.getElementById('tripsNavAppleLink');
+    const aLabel = document.getElementById('tripsNavAppleLabel');
+    const aSub = document.getElementById('tripsNavAppleSub');
+
+    if (opts.kind === 'single' && opts.stop) {
+      if (titleEl) titleEl.textContent = `導航至「${opts.stop.name || '景點'}」`;
+      if (launchEl) launchEl.hidden = false;
+      if (hintEl) hintEl.textContent = '請選擇要開啟的外部導航 App（內建地圖與路線計算維持不變）。';
+      if (gLink) gLink.href = buildSingleStopNavUrl(opts.stop, opts.mode, 'google');
+      if (gLabel) gLabel.textContent = 'Google 地圖';
+      if (gSub) gSub.textContent = '開啟 Google 地圖單點導航';
+      if (aLink) aLink.href = buildSingleStopNavUrl(opts.stop, opts.mode, 'apple');
+      if (aLabel) aLabel.textContent = 'Apple 地圖';
+      if (aSub) aSub.textContent = '開啟 Apple 內建地圖單點導航';
+    } else if (opts.kind === 'multi' && Array.isArray(opts.stops) && opts.stops.length >= 2) {
+      const count = opts.stops.length;
+      const isMultiWaypoints = count > 2;
+      if (titleEl) titleEl.textContent = `本日路線導航（共 ${count} 站）`;
+      if (launchEl) launchEl.hidden = false;
+      if (hintEl) {
+        hintEl.textContent = isMultiWaypoints
+          ? 'Apple 地圖網址僅支援起點到終點；若需包含所有中途景點，請選擇 Google 地圖完整多點路線。'
+          : '請選擇要開啟的外部導航 App（起點 → 終點）。';
+      }
+      if (gLink) gLink.href = buildMultiStopNavUrl(opts.stops, opts.mode, 'google');
+      if (gLabel) gLabel.textContent = isMultiWaypoints ? 'Google 地圖（完整多點）' : 'Google 地圖';
+      if (gSub) gSub.textContent = isMultiWaypoints ? `包含全部 ${count} 個景點順序與中途站` : '開啟起點 → 終點導航';
+      if (aLink) aLink.href = buildMultiStopNavUrl(opts.stops, opts.mode, 'apple');
+      if (aLabel) aLabel.textContent = isMultiWaypoints ? 'Apple 地圖（起點 → 終點）' : 'Apple 地圖';
+      if (aSub) aSub.textContent = isMultiWaypoints ? `從「${opts.stops[0].name}」直達「${opts.stops.at(-1).name}」` : '開啟起點 → 終點導航';
+    } else {
+      if (titleEl) titleEl.textContent = '導航地圖偏好設定';
+      if (launchEl) launchEl.hidden = true;
+    }
+
+    syncNavPrefUi();
+    openSheet('tripsNavSheet');
+  }
+
+  document.getElementById('tripsNavPrefBtn')?.addEventListener('click', () => {
+    openNavSheet({ kind: 'pref' });
+  });
+
+  document.querySelectorAll('#tripsNavPrefSeg [data-nav-pref]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.navPref;
+      setNavAppPref(next);
+      syncNavPrefUi();
+      renderTimeline();
+      const label = next === 'apple' ? 'Apple 地圖' : next === 'google' ? 'Google 地圖' : '每次詢問';
+      app.toast(`已切換導航偏好：${label}`);
+    });
+  });
+
+  ['tripsNavGoogleLink', 'tripsNavAppleLink'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', () => {
+      closeSheet('tripsNavSheet');
+    });
+  });
+
   document.getElementById('tripsGmapRouteBtn')?.addEventListener('click', () => {
     const stops = getActiveDay()?.stops || [];
     if (stops.length < 2) { app.toast('至少需要 2 個景點才能開啟多點導航'); return; }
-    const origin = `${stops[0].lat},${stops[0].lng}`;
-    const dest = `${stops.at(-1).lat},${stops.at(-1).lng}`;
-    const waypoints = stops.slice(1, -1).map((s) => `${s.lat},${s.lng}`).join('|');
     const mode = getDayTravelMode(getActiveTrip(), getActiveDay());
-    const gMode = mode === 'transit' ? 'transit' : mode === 'foot' ? 'walking' : 'driving';
-    window.open(
-      `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ''}&travelmode=${gMode}`,
-      '_blank', 'noopener,noreferrer'
-    );
+    if (!isAppleDevice()) {
+      window.open(buildMultiStopNavUrl(stops, mode, 'google'), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const pref = getNavAppPref();
+    if (pref === 'google') {
+      window.open(buildMultiStopNavUrl(stops, mode, 'google'), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (pref === 'apple' && stops.length === 2) {
+      window.open(buildMultiStopNavUrl(stops, mode, 'apple'), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    openNavSheet({ kind: 'multi', stops, mode });
   });
+
+  syncNavPrefUi();
 
   document.querySelectorAll('#tripsModeSeg [data-trip-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3927,6 +4424,11 @@ window.installExpiryTrips = function (app) {
     if (e.key === 'Enter') { e.preventDefault(); runSearchInSheet(); }
   });
 
+  document.getElementById('tripsEditPlaceSearchBtn')?.addEventListener('click', runEditPlaceSearch);
+  document.getElementById('tripsEditName')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runEditPlaceSearch(); }
+  });
+
   document.getElementById('tripsEditSaveBtn')?.addEventListener('click', () => {
     const trip = getActiveTrip();
     const curDay = getActiveDay();
@@ -3935,10 +4437,19 @@ window.installExpiryTrips = function (app) {
     const stop = curDay.stops[realIdx];
     if (!stop) return;
     const name = document.getElementById('tripsEditName').value.trim();
-    if (!name) { app.toast('請輸入景點名稱'); return; }
+    if (!name) { app.toast('請輸入地點'); return; }
     const stay = parseInt(document.getElementById('tripsEditStay').value, 10);
     const rawArrive = (document.getElementById('tripsEditArriveTime')?.value || '').trim();
     stop.name = name.slice(0, 120);
+    let locationChanged = false;
+    if (editingPickedPlace) {
+      stop.addr = String(editingPickedPlace.addr || '').slice(0, 240);
+      stop.lat = +Number(editingPickedPlace.lat).toFixed(6);
+      stop.lng = +Number(editingPickedPlace.lng).toFixed(6);
+      stop.placeId = String(editingPickedPlace.placeId || '').slice(0, 200);
+      locationChanged = true;
+      editingPickedPlace = null;
+    }
     stop.arriveTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawArrive) ? rawArrive : '';
     stop.stayMin = Number.isFinite(stay) ? Math.min(1440, Math.max(5, stay)) : 60;
     stop.note = document.getElementById('tripsEditNote').value.trim().slice(0, 500);
@@ -3960,6 +4471,9 @@ window.installExpiryTrips = function (app) {
     if (movedAcrossDay) {
       computeRouteAndRender(true);
       app.toast(`已將「${stop.name}」移至 ${trip.data.days[targetDayIdx].label}`);
+    } else if (locationChanged) {
+      computeRouteAndRender(true);
+      app.toast(`已更新地點為「${stop.name}」`);
     } else {
       if (getDayTravelMode(trip, curDay) === 'transit' && curDay.stops.length >= 2) {
         computeRouteAndRender(false);

@@ -635,15 +635,24 @@
 .trips-map-canvas {
   width: 100%;
   height: 225px;
-  background: var(--ios-surface-secondary);
+  background: #e8f0f7;
   position: relative;
   z-index: 1;
   transition: height 280ms cubic-bezier(.22, 1, .36, 1);
   touch-action: none;
 }
+.trips-map-canvas .leaflet-tile-pane {
+  /* 保留水域淡藍、綠地柔和綠與道路層次，同時微降飽和度避免背景道路與導航路線搶色 */
+  filter: saturate(0.84) brightness(1.03) contrast(0.97);
+}
+[data-theme="dark"] .trips-map-canvas,
+[data-theme="amoled"] .trips-map-canvas {
+  background: #1d2633;
+}
 [data-theme="dark"] .trips-map-canvas .leaflet-tile-pane,
 [data-theme="amoled"] .trips-map-canvas .leaflet-tile-pane {
-  filter: brightness(0.84) contrast(1.06) saturate(0.86);
+  /* 反相並旋轉 180° 色相，將淺底轉為深藍灰並微降飽和度，突顯前景導航路線 */
+  filter: invert(1) hue-rotate(180deg) brightness(0.90) contrast(0.92) saturate(0.75);
 }
 .trips-map-card.expanded .trips-map-canvas {
   height: 380px;
@@ -979,15 +988,54 @@
   color: var(--ios-text-secondary);
 }
 .trips-transit-chip {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
+  border: none;
   border-radius: 999px;
   font-size: 15.3px;
   font-weight: 600;
+  font-family: inherit;
   color: #ffffff;
   background: #3b7ea1;
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 160ms ease, box-shadow 160ms ease;
+}
+.trips-transit-chip:active {
+  transform: scale(0.95);
+}
+.trips-transit-chip.is-step-focused {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--progress-normal, #355c50);
+  transform: scale(1.03);
+}
+.trips-transit-chip.is-step-dimmed,
+.trips-walk-chip.is-step-dimmed {
+  opacity: 0.42;
+}
+.trips-walk-chip {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(59, 111, 182, 0.12);
+  color: #3b6fb6;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 160ms ease, box-shadow 160ms ease;
+}
+.trips-walk-chip:active {
+  transform: scale(0.95);
+}
+.trips-walk-chip.is-step-focused {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #3b6fb6;
+  transform: scale(1.03);
 }
 
 .trips-empty-box {
@@ -1159,6 +1207,7 @@
   padding: 10px 12px;
   font-size: 16.1px;
   font-family: inherit;
+  text-align: center;
   outline: none;
 }
 :root body #tripsSheetsHost input[type="date"].trips-input,
@@ -2000,6 +2049,71 @@
 }
 
 /* 快速停留時間膠囊與選擇器 */
+.trips-edit-place-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  margin-top: 2px;
+}
+.trips-edit-place-results:empty {
+  display: none;
+}
+.trips-stop-card {
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 200ms cubic-bezier(.22, 1, .36, 1), box-shadow 180ms ease, border-color 180ms ease;
+}
+.trips-stop-card.is-dragging {
+  position: relative;
+  z-index: 30;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+  border-color: var(--progress-normal, #355c50);
+  opacity: 0.96;
+  touch-action: none;
+  transition: box-shadow 150ms ease, border-color 150ms ease !important;
+}
+.trips-stop-card.is-drag-shifted {
+  opacity: 0.88;
+}
+.trips-stop-card.is-drop-before {
+  border-top-color: var(--progress-normal, #355c50);
+  box-shadow: 0 -4px 0 0 var(--progress-normal, #355c50), 0 6px 16px rgba(53, 92, 80, 0.14);
+}
+.trips-stop-card.is-drop-after {
+  border-bottom-color: var(--progress-normal, #355c50);
+  box-shadow: 0 4px 0 0 var(--progress-normal, #355c50), 0 6px 16px rgba(53, 92, 80, 0.14);
+}
+.trips-stay-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#tripsEditStay {
+  width: 64px;
+  flex-shrink: 0;
+  max-width: 100%;
+  padding: 7px 8px;
+}
+.trips-stay-row .trips-stay-chips {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.trips-stay-row .trips-stay-chips::-webkit-scrollbar {
+  display: none;
+}
+.trips-stay-row .trips-stay-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 7px 10.5px;
+  font-size: 14px;
+}
 .trips-stay-chips {
   display: flex;
   align-items: center;
@@ -2046,7 +2160,16 @@
   padding: 10px 12px;
   font-size: 16.1px;
   font-family: inherit;
+  text-align: center;
+  text-align-last: center;
   outline: none;
+}
+#tripsEditDaySelect {
+  width: auto;
+  min-width: 168px;
+  max-width: 100%;
+  align-self: flex-start;
+  padding: 8px 14px;
 }
 
 /* 行前清單與期效管家串接 */
@@ -2447,4 +2570,87 @@
   .trips-day-manage-row.is-stop-leaving {
     animation: none !important;
   }
+}
+
+/* Apple 裝置導航地圖選擇與偏好設定 Sheet */
+.trips-nav-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.trips-nav-choice-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--ios-border, rgba(0, 0, 0, 0.1));
+  background: var(--trips-card-sub, rgba(120, 120, 128, 0.08));
+  text-decoration: none;
+  color: var(--trips-text-main, inherit);
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.trips-nav-choice-btn:active {
+  transform: scale(0.985);
+}
+.trips-nav-choice-btn.gmap {
+  border-color: rgba(38, 100, 142, 0.28);
+  background: rgba(38, 100, 142, 0.08);
+}
+.trips-nav-choice-btn.apple {
+  border-color: rgba(45, 138, 99, 0.28);
+  background: rgba(45, 138, 99, 0.08);
+}
+.trips-nav-choice-main {
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+}
+.trips-nav-choice-sub {
+  font-size: 12.5px;
+  color: var(--ios-text-secondary, #6b7280);
+  line-height: 1.4;
+}
+.trips-nav-pref-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ios-border, rgba(0, 0, 0, 0.08));
+}
+.trips-nav-pref-label {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--trips-text-main, inherit);
+}
+.trips-nav-pref-seg {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+:root:not([data-theme="light"]) body #tripsSheetsHost .trips-nav-choice-btn.gmap {
+  background: rgba(37, 137, 255, 0.16);
+  border-color: rgba(130, 198, 255, 0.34);
+  color: #e8f3ff;
+}
+:root:not([data-theme="light"]) body #tripsSheetsHost .trips-nav-choice-btn.apple {
+  background: rgba(72, 187, 136, 0.16);
+  border-color: rgba(143, 218, 180, 0.34);
+  color: #e6f8ef;
+}
+:root:not([data-theme="light"]) body #tripsSheetsHost .trips-nav-choice-sub {
+  color: rgba(235, 240, 246, 0.72);
+}
+:root:not([data-theme="light"]) body #tripsSheetsHost .trips-nav-pref-seg {
+  background: var(--trips-card-sub);
+  border-color: var(--trips-border-soft);
+}
+:root:not([data-theme="light"]) body #tripsSheetsHost .trips-nav-pref-seg .trips-mode-btn {
+  background: transparent !important;
+  color: var(--trips-text-sub) !important;
+  -webkit-text-fill-color: var(--trips-text-sub) !important;
+}
+:root:not([data-theme="light"]) body #tripsSheetsHost .trips-nav-pref-seg .trips-mode-btn.active {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
 }
