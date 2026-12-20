@@ -1107,6 +1107,36 @@ window.installExpiryTrips = function (app) {
     return fallback;
   }
 
+  function getTransitVehicleSvg(step) {
+    const vt = String(step?.vehicleType || '').toUpperCase();
+    const zh = localizeTransitLineName(step?.lineName || '');
+    // 高鐵（流線車頭）
+    if (vt === 'HIGH_SPEED_TRAIN' || /高鐵|THSR|HSR/i.test(zh)) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14"/><path d="M6 14h10.5c2 0 3.5-1.4 3.5-3.2 0-1.1-.6-2.1-1.6-2.7L14.5 6H7a3 3 0 0 0-3 3v3a2 2 0 0 0 2 2z"/><path d="M9 10h6"/></svg>';
+    }
+    // 台鐵／火車（正面車頭 + 雙軌）
+    if (
+      vt === 'HEAVY_RAIL' || vt === 'COMMUTER_TRAIN' || vt === 'RAIL' ||
+      /台鐵|臺鐵|TRA|Taiwan Railways|自強|區間|莒光|普悠瑪|太魯閣|復興|西部幹線|東部幹線|山線|海線|宜蘭線|北迴線|台東線|南迴線|平溪|深澳|內灣|六家|集集|沙崙/i.test(zh)
+    ) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="12" rx="2.5"/><path d="M6 10h12"/><circle cx="9.2" cy="13.2" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.2" r="1" fill="currentColor" stroke="none"/><path d="M8 19l1.8-3M16 19l-1.8-3M7 19h10"/></svg>';
+    }
+    // 輕軌／電車（含集電弓）
+    if (vt === 'TRAM' || vt === 'LIGHT_RAIL' || /輕軌|LRT|電車/i.test(zh)) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M12 3v3"/><rect x="6" y="6" width="12" height="11" rx="2.5"/><path d="M6 12h12"/><path d="M9 20l1.5-3M15 20l-1.5-3"/></svg>';
+    }
+    // 公車／客運
+    if (vt === 'BUS' || vt === 'INTERCITY_BUS' || vt === 'TROLLEYBUS' || vt === 'SHUTTLE' || vt === 'SHARE_TAXI') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="13" rx="2.5"/><path d="M5 11h14"/><circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none"/><path d="M7.5 17v2M16.5 17v2"/></svg>';
+    }
+    // 渡輪
+    if (vt === 'FERRY' || /渡輪|船|Ferry/i.test(zh)) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15l2-6h12l2 6"/><path d="M9 9V6h6v3"/><path d="M3 18c2 1.2 4 1.2 6 0s4-1.2 6 0 4 1.2 6 0"/></svg>';
+    }
+    // 捷運／地鐵（預設）
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="13" rx="4"/><path d="M6 10.5h12"/><circle cx="9.2" cy="13.8" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.8" r="1" fill="currentColor" stroke="none"/><path d="M8.5 19.5l1.5-2.5M15.5 19.5l-1.5-2.5"/></svg>';
+  }
+
   function drawRouteLegsOnMap(legs, stops, mode) {
     if (!map || !window.L) return;
     clearRouteLayers();
@@ -1115,10 +1145,30 @@ window.installExpiryTrips = function (app) {
     // OSRM 多站路線把完整道路折線放在 legs[0].coords，後續段落不應重複補畫點對點直線斜線
     const hasCombinedOverview = legs[0]?.coords?.length >= 2 && legs.slice(1).every((l) => !l.coords?.length && !l.encodedPolyline);
     const hasActiveLeg = activeLegIdx >= 0 && activeLegIdx < legs.length;
-    const isDarkTheme = document.documentElement.getAttribute('data-theme') !== 'light';
-    const routeCasingColor = isDarkTheme ? '#0f1722' : '#ffffff';
+    // 地圖固定維持淺色底圖，路線外框一律使用白色以維持清晰對比
+    const routeCasingColor = '#ffffff';
+    const deferredFocused = [];
+    const transitStationBadges = [];
 
-    const pushRouteWithCasing = (pts, { color, weight, opacity, dashArray = null, dimmed = false }) => {
+    const addTransitStationBadge = (coord, step, color, dimmed, focused) => {
+      if (!Array.isArray(coord) || coord.length < 2) return;
+      const lat = Number(coord[0]);
+      const lng = Number(coord[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      // 同一個轉乘站點（40m 內）僅保留一個圖示，優先顯示高亮或轉乘後的新車種
+      const existingIdx = transitStationBadges.findIndex((b) => haversineKm({ lat: b.lat, lng: b.lng }, { lat, lng }) < 0.04);
+      const entry = { lat, lng, step, color, dimmed, focused };
+      if (existingIdx >= 0) {
+        const prev = transitStationBadges[existingIdx];
+        if (!prev.focused && (focused || !dimmed)) {
+          transitStationBadges[existingIdx] = entry;
+        }
+        return;
+      }
+      transitStationBadges.push(entry);
+    };
+
+    const drawSegment = (pts, { color, weight, opacity, dashArray = null, dimmed = false }) => {
       routeLayers.push(window.L.polyline(pts, {
         color: routeCasingColor,
         weight: weight + 3.5,
@@ -1135,6 +1185,14 @@ window.installExpiryTrips = function (app) {
         lineCap: 'round',
         lineJoin: 'round'
       }).addTo(map));
+    };
+
+    const pushRouteWithCasing = (pts, opts) => {
+      if (hasActiveLeg && !opts.dimmed) {
+        deferredFocused.push({ pts, opts });
+      } else {
+        drawSegment(pts, opts);
+      }
     };
 
     legs.forEach((leg, i) => {
@@ -1170,6 +1228,8 @@ window.installExpiryTrips = function (app) {
             const weight = stepDimmed ? 3.5 : (stepFocused ? 7 : 5.5);
             const opacity = stepDimmed ? 0.22 : (stepFocused ? 0.98 : 0.94);
             pushRouteWithCasing(pts, { color, weight, opacity, dimmed: stepDimmed });
+            addTransitStationBadge(pts[0], step, color, stepDimmed, stepFocused);
+            addTransitStationBadge(pts[pts.length - 1], step, color, stepDimmed, stepFocused);
           }
         });
         if (drewStep) return;
@@ -1208,6 +1268,28 @@ window.installExpiryTrips = function (app) {
         });
       }
     });
+
+    // 將選中高亮的路段／步驟最後繪製，避免共線或來回路線被後續未選中路段蓋住
+    for (const item of deferredFocused) {
+      drawSegment(item.pts, item.opts);
+    }
+
+    // 繪製大眾運輸站點／轉乘點純圖示標記（無文字提示）
+    for (const b of transitStationBadges) {
+      const ink = pickContrastInk(b.color);
+      const icon = window.L.divIcon({
+        className: '',
+        html: `<div class="trips-transit-stop-badge ${b.dimmed ? 'is-dimmed' : ''} ${b.focused ? 'is-focused' : ''}" style="background:${b.color};color:${ink};">${getTransitVehicleSvg(b.step)}</div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+      routeLayers.push(window.L.marker([b.lat, b.lng], {
+        icon,
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: b.focused ? 350 : 250
+      }).addTo(map));
+    }
   }
 
   function renderMarkers(fit = false) {
@@ -1481,7 +1563,7 @@ window.installExpiryTrips = function (app) {
         if (d.code === 'Ok' && d.routes?.length && Array.isArray(d.routes[0]?.geometry?.coordinates)) {
           const r = d.routes[0];
           const fullCoords = r.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-          legs = r.legs.map((leg, idx) => {
+          const rawLegs = r.legs.map((leg) => {
             const km = +(leg.distance / 1000).toFixed(1);
             const rawMin = Math.max(1, Math.round(leg.duration / 60));
             // OSRM 公共伺服器以汽車路網為主，步行模式以實際道路距離 ÷ 4.5 km/h 校準合理步行分鐘數
@@ -1497,16 +1579,23 @@ window.installExpiryTrips = function (app) {
                 }
               }
             }
-            const hasOwnCoords = legCoords.length >= 2;
             return {
               durationMin: mode === 'foot' ? Math.max(rawMin, walkMin) : rawMin,
               distanceKm: km,
               summary: mode === 'foot' ? '步行路線' : '開車路線',
-              coords: hasOwnCoords ? legCoords : (idx === 0 ? fullCoords : []),
-              coveredByOverview: !hasOwnCoords && idx > 0,
-              steps: []
+              legCoords
             };
           });
+          const anyLegHasOwnCoords = rawLegs.some((l) => l.legCoords.length >= 2);
+          legs = rawLegs.map((l, idx) => ({
+            durationMin: l.durationMin,
+            distanceKm: l.distanceKm,
+            summary: l.summary,
+            // 僅在所有段落都缺少個別座標時才退回使用 fullCoords，避免總覽線與其他路段重疊繪製
+            coords: l.legCoords.length >= 2 ? l.legCoords : (!anyLegHasOwnCoords && idx === 0 ? fullCoords : []),
+            coveredByOverview: !anyLegHasOwnCoords && idx > 0,
+            steps: []
+          }));
           provider = 'osrm';
         }
       } catch {}
@@ -1716,7 +1805,6 @@ window.installExpiryTrips = function (app) {
               <div class="trips-map-actions">
                 <button type="button" class="trips-chip-btn" id="tripsPickMapBtn">點地圖</button>
                 <button type="button" class="trips-chip-btn" id="tripsExpandMapBtn">展開</button>
-                <button type="button" class="trips-chip-btn" id="tripsNavPrefBtn" hidden>導航：詢問</button>
                 <button type="button" class="trips-chip-btn gmap" id="tripsGmapRouteBtn">Google 導航</button>
               </div>
             </div>
@@ -2716,14 +2804,10 @@ window.installExpiryTrips = function (app) {
         if (!stop) return;
         activeStopId = sid;
         if (map && Number.isFinite(Number(stop.lat)) && Number.isFinite(Number(stop.lng))) {
-          const idx = liveDay.stops.findIndex((s) => s.id === sid);
           mapMarkers.forEach((m) => {
             m.getElement()?.querySelector('.trips-num-marker')?.classList.toggle('active', m._tripStopId === sid);
           });
           map.flyTo([Number(stop.lat), Number(stop.lng)], 15, { duration: 0.45 });
-          map.once('moveend', () => {
-            if (activeStopId === sid && mapMarkers[idx]) mapMarkers[idx].openPopup();
-          });
         }
         renderTimeline();
         snapStopCardBelowMap(sid);
@@ -2750,16 +2834,23 @@ window.installExpiryTrips = function (app) {
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
       };
 
+      let dragKind = null; // 'touch' | 'pointer'
+
       const endDrag = (commit) => {
         cancelHold();
-        if (!dragging) return;
+        if (!dragging) {
+          pointerId = null;
+          dragKind = null;
+          return;
+        }
         dragging = false;
-        suppressCardClickUntil = Date.now() + 200;
+        suppressCardClickUntil = Date.now() + 260;
         card.classList.remove('is-dragging');
         card.style.transform = '';
         clearDropHints();
-        try { if (pointerId !== null) card.releasePointerCapture(pointerId); } catch {}
+        try { if (dragKind === 'pointer' && pointerId !== null) card.releasePointerCapture(pointerId); } catch {}
         pointerId = null;
+        dragKind = null;
 
         if (commit && fromIdx >= 0 && targetIdx >= 0 && targetIdx !== fromIdx) {
           const liveTrip = getActiveTrip();
@@ -2779,14 +2870,14 @@ window.installExpiryTrips = function (app) {
         cardSnapshots = [];
       };
 
-      card.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return;
-        if (e.target.closest('[data-stop-act], [data-stop-nav], button, a')) return;
+      const beginHold = (clientX, clientY, id, kind, target) => {
+        if (target?.closest?.('[data-stop-act], [data-stop-nav], button, a')) return;
         const liveDay = getActiveDay();
         if (!liveDay || liveDay.stops.length < 2) return;
-        startX = e.clientX;
-        startY = e.clientY;
-        pointerId = e.pointerId;
+        startX = clientX;
+        startY = clientY;
+        pointerId = id;
+        dragKind = kind;
         cancelHold();
         holdTimer = setTimeout(() => {
           holdTimer = null;
@@ -2802,18 +2893,24 @@ window.installExpiryTrips = function (app) {
           card.classList.add('is-dragging');
           card.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
           try { navigator.vibrate?.(18); } catch {}
-          try { card.setPointerCapture(pointerId); } catch {}
-        }, 260);
-      });
+          if (kind === 'pointer') {
+            try { card.setPointerCapture(id); } catch {}
+          }
+        }, 240);
+      };
 
-      card.addEventListener('pointermove', (e) => {
+      const updateDragMove = (clientX, clientY, ev) => {
         if (holdTimer && !dragging) {
-          if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) cancelHold();
+          if (Math.hypot(clientX - startX, clientY - startY) > 10) {
+            cancelHold();
+            pointerId = null;
+            dragKind = null;
+          }
           return;
         }
-        if (!dragging || e.pointerId !== pointerId) return;
-        e.preventDefault();
-        const dy = e.clientY - startY;
+        if (!dragging) return;
+        if (ev?.cancelable) ev.preventDefault();
+        const dy = clientY - startY;
         card.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
         const curMid = cardSnapshots[fromIdx].mid + dy;
         let nextIdx = fromIdx;
@@ -2843,16 +2940,53 @@ window.installExpiryTrips = function (app) {
             cardSnapshots[targetIdx].el.classList.add(targetIdx < fromIdx ? 'is-drop-before' : 'is-drop-after');
           }
         }
+      };
+
+      // 手機觸控改由 touch 事件 + passive:false 攔截捲動，避免長按後滑動被瀏覽器原生捲動搶走並觸發 pointercancel
+      card.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) { endDrag(false); return; }
+        const t = e.touches[0];
+        beginHold(t.clientX, t.clientY, t.identifier, 'touch', e.target);
+      }, { passive: true });
+      card.addEventListener('touchmove', (e) => {
+        if (dragKind !== 'touch') return;
+        const t = [...e.touches].find((pt) => pt.identifier === pointerId);
+        if (t) updateDragMove(t.clientX, t.clientY, e);
+      }, { passive: false });
+      card.addEventListener('touchend', (e) => {
+        if (dragKind !== 'touch') return;
+        const matched = [...e.changedTouches].some((pt) => pt.identifier === pointerId);
+        if (!matched) return;
+        if (dragging) endDrag(true);
+        else { cancelHold(); pointerId = null; dragKind = null; }
+      }, { passive: true });
+      card.addEventListener('touchcancel', () => {
+        if (dragKind !== 'touch') return;
+        if (dragging) endDrag(false);
+        else { cancelHold(); pointerId = null; dragKind = null; }
+      }, { passive: true });
+      card.addEventListener('contextmenu', (e) => {
+        if (holdTimer || dragging) e.preventDefault();
       });
 
+      // 滑鼠／觸控筆維持 pointer 事件
+      card.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch' || e.button !== 0) return;
+        beginHold(e.clientX, e.clientY, e.pointerId, 'pointer', e.target);
+      });
+      card.addEventListener('pointermove', (e) => {
+        if (dragKind !== 'pointer' || e.pointerId !== pointerId) return;
+        updateDragMove(e.clientX, e.clientY, e);
+      });
       card.addEventListener('pointerup', (e) => {
-        if (e.pointerId !== pointerId && pointerId !== null) return;
+        if (dragKind !== 'pointer' || (e.pointerId !== pointerId && pointerId !== null)) return;
         if (dragging) endDrag(true);
-        else cancelHold();
+        else { cancelHold(); pointerId = null; dragKind = null; }
       });
       card.addEventListener('pointercancel', () => {
+        if (dragKind !== 'pointer') return;
         if (dragging) endDrag(false);
-        else cancelHold();
+        else { cancelHold(); pointerId = null; dragKind = null; }
       });
     });
 
@@ -4282,14 +4416,7 @@ window.installExpiryTrips = function (app) {
   function syncNavPrefUi() {
     const isApple = isAppleDevice();
     const pref = getNavAppPref();
-    const prefBtn = document.getElementById('tripsNavPrefBtn');
     const routeBtn = document.getElementById('tripsGmapRouteBtn');
-    if (prefBtn) {
-      prefBtn.hidden = !isApple;
-      if (isApple) {
-        prefBtn.textContent = pref === 'apple' ? '導航：Apple' : pref === 'google' ? '導航：Google' : '導航：詢問';
-      }
-    }
     if (routeBtn) {
       routeBtn.textContent = !isApple
         ? 'Google 導航'
@@ -4349,10 +4476,6 @@ window.installExpiryTrips = function (app) {
     syncNavPrefUi();
     openSheet('tripsNavSheet');
   }
-
-  document.getElementById('tripsNavPrefBtn')?.addEventListener('click', () => {
-    openNavSheet({ kind: 'pref' });
-  });
 
   document.querySelectorAll('#tripsNavPrefSeg [data-nav-pref]').forEach((btn) => {
     btn.addEventListener('click', () => {

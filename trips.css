@@ -645,15 +645,6 @@
   /* 保留水域淡藍、綠地柔和綠與道路層次，同時微降飽和度避免背景道路與導航路線搶色 */
   filter: saturate(0.84) brightness(1.03) contrast(0.97);
 }
-[data-theme="dark"] .trips-map-canvas,
-[data-theme="amoled"] .trips-map-canvas {
-  background: #1d2633;
-}
-[data-theme="dark"] .trips-map-canvas .leaflet-tile-pane,
-[data-theme="amoled"] .trips-map-canvas .leaflet-tile-pane {
-  /* 反相並旋轉 180° 色相，將淺底轉為深藍灰並微降飽和度，突顯前景導航路線 */
-  filter: invert(1) hue-rotate(180deg) brightness(0.90) contrast(0.92) saturate(0.75);
-}
 .trips-map-card.expanded .trips-map-canvas {
   height: 380px;
 }
@@ -678,6 +669,28 @@
   background: #0a84ff;
   transform: scale(1.18);
   box-shadow: 0 0 0 6px rgba(10, 132, 255, 0.24), 0 4px 12px rgba(10, 132, 255, 0.45);
+}
+.trips-transit-stop-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.trips-transit-stop-badge svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+.trips-transit-stop-badge.is-dimmed {
+  opacity: 0.28;
+}
+.trips-transit-stop-badge.is-focused {
+  transform: scale(1.12);
 }
 
 /* 交通模式與出發時間 */
@@ -1118,9 +1131,7 @@
 .trips-sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.56);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.42);
   z-index: 12000;
   display: none;
   align-items: flex-end;
@@ -1128,18 +1139,18 @@
 }
 .trips-sheet-backdrop.open {
   display: flex;
-  animation: tripsScrimIn 190ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: tripsScrimIn var(--motion-exit, 160ms) var(--motion-ease, cubic-bezier(.22, .72, .18, 1)) both;
 }
 .trips-sheet-backdrop.open .trips-sheet {
-  animation: tripsSheetSlideUp 240ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: tripsSheetSlideUp var(--motion-duration, 220ms) var(--motion-ease, cubic-bezier(.22, .72, .18, 1)) both;
 }
 .trips-sheet-backdrop.is-closing {
   display: flex;
   pointer-events: none !important;
-  animation: tripsScrimOut 160ms ease-in forwards !important;
+  animation: tripsScrimOut var(--motion-exit, 160ms) ease-in forwards !important;
 }
 .trips-sheet-backdrop.is-closing .trips-sheet:not(.trips-sheet-gesture) {
-  animation: tripsSheetSlideDown 160ms cubic-bezier(.4, 0, 1, 1) forwards !important;
+  animation: tripsSheetSlideDown var(--motion-exit, 160ms) cubic-bezier(.4, 0, 1, 1) forwards !important;
 }
 .trips-sheet.trips-sheet-gesture {
   animation: none !important;
@@ -1248,7 +1259,7 @@
   color: var(--ios-text-primary) !important;
   -webkit-text-fill-color: var(--ios-text-primary) !important;
 }
-.trips-textarea { min-height: 76px; resize: vertical; }
+.trips-textarea { min-height: 76px; resize: vertical; text-align: left; }
 .trips-input:focus, .trips-textarea:focus { border-color: var(--progress-normal, #355c50); }
 
 .trips-btn-primary {
@@ -1325,9 +1336,11 @@
 .trips-field {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 5px;
   font-size: 15.8px;
   color: var(--ios-text-secondary);
+  text-align: left;
 }
 
 .trips-member-manage-row {
@@ -1528,17 +1541,25 @@
 
 /* 4. 卡片、時間軸、路段、搜尋結果與狀態微動效 */
 .trips-list-card.is-entering {
-  animation: tripsCardEnter 230ms cubic-bezier(.22, 1, .36, 1) var(--stagger-delay, 0ms) both;
+  animation: tripsCardEnter var(--motion-duration, 220ms) var(--motion-ease, cubic-bezier(.22, .72, .18, 1)) var(--stagger-delay, 0ms) both;
 }
 .trips-stop-card {
-  transition: transform 170ms cubic-bezier(.22, 1, .36, 1), border-color 180ms ease, box-shadow 180ms ease, background-color 160ms ease;
+  transition: scale var(--motion-press, 120ms) var(--motion-ease, cubic-bezier(.22, .72, .18, 1)), transform var(--motion-press, 120ms) var(--motion-ease, cubic-bezier(.22, .72, .18, 1)), border-color var(--motion-exit, 160ms) ease, box-shadow var(--motion-exit, 160ms) ease, background-color var(--motion-exit, 160ms) ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.trips-stop-card.is-dragging {
+  touch-action: none;
+  position: relative;
+  z-index: 20;
 }
 .trips-stop-card:hover {
   border-color: var(--ios-border-strong);
 }
 .trips-stop-card:active {
-  transform: scale(0.988);
-  scale: 1 !important;
+  scale: 0.995 !important;
+  transform: none;
 }
 .trips-stop-card.active {
   border-color: var(--progress-normal, #355c50);

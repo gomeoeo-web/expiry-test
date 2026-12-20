@@ -99,7 +99,6 @@ body, button, input, textarea, select {
 html {
   width: auto;
   max-width: none;
-  scrollbar-gutter: stable;
 }
 
 /* Animate the sheet itself; fading the transparent parent makes its content
@@ -1524,19 +1523,27 @@ html {
 :root body :is(.ios-modal-backdrop, .ios-action-backdrop) {
   --overlay-dim: rgba(0, 0, 0, .42);
   animation-name: premiumScrimIn;
-  animation-duration: 160ms !important;
+  animation-duration: var(--motion-exit) !important;
+  animation-fill-mode: both;
 }
 :root body #actionSheet.ios-action-backdrop:not(.modal-closing) {
-  animation: premiumScrimIn 160ms var(--motion-ease) !important;
+  animation: premiumScrimIn var(--motion-exit) var(--motion-ease) both !important;
 }
 :root body :is(.ios-modal-backdrop, .ios-action-backdrop).modal-closing {
   animation: premiumScrimOut var(--motion-exit) ease-in forwards !important;
 }
-:root body .ios-modal-card { animation-name: premiumDialogIn; }
+:root body .ios-modal-card {
+  animation-name: premiumDialogIn;
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
 :root body .ios-modal-backdrop.modal-closing .ios-modal-card {
   animation: premiumDialogOut var(--motion-exit) ease-in forwards !important;
 }
-:root body .ios-action-sheet { animation-name: premiumSheetIn; }
+:root body .ios-action-sheet {
+  animation-name: premiumSheetIn;
+  animation-fill-mode: both;
+}
 :root body .ios-action-backdrop.modal-closing .ios-action-sheet {
   animation: premiumSheetOut var(--motion-exit) cubic-bezier(.4, 0, 1, 1) forwards !important;
 }
@@ -2326,28 +2333,14 @@ html {
   background-color: var(--form-surface) !important;
 }
 
-/* Hide all scrollbars on mobile/touch devices while keeping native scrolling intact. */
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
-  html, body, * {
-    scrollbar-width: none !important;
-    -ms-overflow-style: none !important;
-  }
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
-  *::-webkit-scrollbar {
-    display: none !important;
-    width: 0 !important;
-    height: 0 !important;
-    background: transparent !important;
-  }
-}
-:root[data-platform="android"],
-:root[data-platform="android"] * {
+/* Hide all scrollbars across all platforms and viewports while keeping native scrolling intact. */
+html, body, *, *::before, *::after {
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
-:root[data-platform="android"]::-webkit-scrollbar,
-:root[data-platform="android"] *::-webkit-scrollbar {
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
@@ -2355,15 +2348,15 @@ html {
 }
 
 /* ==========================================================================
-   統一視窗開關過渡動畫（補齊 featuresDialog、同意視窗、圖示選擇器、辨識遮罩、Toast 與選單）
+   統一視窗開關過渡動畫（與 MOTION-DESIGN.md 的 --motion-* 節奏一致）
    ========================================================================== */
 @keyframes uiPopIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.965); }
+  from { opacity: 0; transform: translateY(16px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes uiPopOut {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 0; transform: translateY(12px) scale(.985); }
 }
 @keyframes uiScrimFadeIn {
   from { opacity: 0; }
@@ -2374,27 +2367,27 @@ html {
   to { opacity: 0; }
 }
 @keyframes uiMenuDropIn {
-  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes uiToastLeave {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to { opacity: 0; transform: translateY(-8px) scale(0.985); }
 }
 
 /* 1. #featuresDialog（植物圖鑑、運勢籤、月度生活誌、共享設定等 8 種功能視窗）開啟補齊進場動畫 */
 :root body #featuresDialog[open]:not(.modal-closing) {
-  animation: premiumScrimIn 200ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: premiumScrimIn var(--motion-exit) var(--motion-ease) both;
 }
 :root body #featuresDialog[open]:not(.modal-closing) > .ios-modal-card {
-  animation: uiPopIn 240ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: premiumDialogIn var(--motion-duration) var(--motion-ease) both;
 }
 @keyframes featureViewForwardIn {
-  from { opacity: 0; transform: translateX(22px) scale(0.985); }
+  from { opacity: 0; transform: translateX(18px) scale(0.985); }
   to { opacity: 1; transform: translateX(0) scale(1); }
 }
 @keyframes featureViewBackIn {
-  from { opacity: 0; transform: translateX(-22px) scale(0.985); }
+  from { opacity: 0; transform: translateX(-18px) scale(0.985); }
   to { opacity: 1; transform: translateX(0) scale(1); }
 }
 @keyframes featureTitleSwap {
@@ -2402,94 +2395,90 @@ html {
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes specimenBloomIn {
-  from { opacity: 0; transform: scale(0.86) translateY(6px); }
+  from { opacity: 0; transform: scale(0.94) translateY(6px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 :root body #featuresDialog #featureDialogBody.is-view-forward {
-  animation: featureViewForwardIn 240ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: featureViewForwardIn var(--motion-duration) var(--motion-ease) both;
 }
 :root body #featuresDialog #featureDialogBody.is-view-back {
-  animation: featureViewBackIn 240ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: featureViewBackIn var(--motion-duration) var(--motion-ease) both;
 }
 :root body #featuresDialog #featureDialogTitle.is-title-swap {
-  animation: featureTitleSwap 200ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: featureTitleSwap var(--motion-exit) var(--motion-ease) both;
 }
 :root body #featuresDialog #featureDialogBody.is-view-forward .botanical-specimen-portrait {
-  animation: specimenBloomIn 300ms cubic-bezier(.22, 1, .36, 1) 40ms both;
+  animation: specimenBloomIn var(--motion-duration) var(--motion-ease) 40ms both;
 }
 :root body #featuresDialog #featureDialogBody.is-view-forward .botanical-specimen-scene {
-  animation: specimenBloomIn 320ms cubic-bezier(.22, 1, .36, 1) 70ms both;
+  animation: specimenBloomIn var(--motion-duration) var(--motion-ease) 60ms both;
 }
 
 /* 2. 雲端拍照同意視窗（開／關動畫） */
 .cloud-consent-overlay {
-  animation: uiScrimFadeIn 180ms ease-out both;
+  animation: uiScrimFadeIn var(--motion-exit) var(--motion-ease) both;
 }
 .cloud-consent-overlay .cloud-consent-dialog {
-  animation: uiPopIn 220ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: uiPopIn var(--motion-duration) var(--motion-ease) both;
 }
 .cloud-consent-overlay.is-closing {
-  animation: uiScrimFadeOut 150ms ease-in forwards;
+  animation: uiScrimFadeOut var(--motion-exit) ease-in forwards;
   pointer-events: none;
 }
 .cloud-consent-overlay.is-closing .cloud-consent-dialog {
-  animation: uiPopOut 150ms ease-in forwards;
+  animation: uiPopOut var(--motion-exit) ease-in forwards;
 }
 
 /* 3. AI 辨識中遮罩（開／關動畫） */
 #aiScanLoadingModal.active {
-  animation: uiScrimFadeIn 180ms ease-out both;
+  animation: uiScrimFadeIn var(--motion-exit) var(--motion-ease) both;
 }
 #aiScanLoadingModal.active .ai-scan-loading-card,
 #aiScanLoadingModal.active .ios-modal-card {
-  animation: uiPopIn 220ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: uiPopIn var(--motion-duration) var(--motion-ease) both;
 }
 #aiScanLoadingModal.is-hiding {
-  animation: uiScrimFadeOut 165ms ease-in forwards;
+  animation: uiScrimFadeOut var(--motion-exit) ease-in forwards;
   pointer-events: none;
 }
 #aiScanLoadingModal.is-hiding .ai-scan-loading-card,
 #aiScanLoadingModal.is-hiding .ios-modal-card {
-  animation: uiPopOut 165ms ease-in forwards;
+  animation: uiPopOut var(--motion-exit) ease-in forwards;
 }
 
 /* 4. 圖示選擇器 <dialog> 開啟進場動畫 */
 .icon-picker-dialog[open] {
-  animation: uiPopIn 220ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: uiPopIn var(--motion-duration) var(--motion-ease) both;
 }
 .icon-picker-dialog[open]::backdrop {
-  animation: uiScrimFadeIn 180ms ease-out both;
+  animation: uiScrimFadeIn var(--motion-exit) var(--motion-ease) both;
 }
 
 /* 5. Toast 提示退場動畫、下拉選單與歷史紀錄展開過渡 */
 .toast.toast-leaving {
-  animation: uiToastLeave 200ms cubic-bezier(.4, 0, 1, 1) forwards !important;
+  animation: uiToastLeave var(--motion-exit) cubic-bezier(.4, 0, 1, 1) forwards !important;
 }
 .sort-menu.show,
 .category-dropdown-menu.show,
 .dropdown-menu.show {
   transform-origin: top right;
-  animation: uiMenuDropIn 180ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: uiMenuDropIn var(--motion-exit) var(--motion-ease) both;
 }
 #sheetHistoryList {
-  animation: uiMenuDropIn 190ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: uiMenuDropIn var(--motion-exit) var(--motion-ease) both;
 }
 
 /* ==========================================================================
-   全站按鈕微按壓點擊回饋（克制彈跳感，不影響絕對定位偏移）
+   全站按鈕微按壓回饋：維持單一 scale 擁有者，避免與上方 scale: .985 疊加造成抖動
    ========================================================================== */
 :root body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .dock-tab, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .btn-modal-close, .icon-picker-option, .sort-option-card) {
-  transition: transform 170ms cubic-bezier(.22, 1, .36, 1), filter 150ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 170ms ease, opacity 150ms ease;
+  transition: scale var(--motion-press) var(--motion-ease), transform var(--motion-press) var(--motion-ease), filter var(--motion-press) ease, background-color var(--motion-exit) ease, border-color var(--motion-exit) ease, box-shadow var(--motion-press) ease, opacity var(--motion-press) ease;
 }
-:root body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .dock-tab, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
-  transform: scale(0.962);
+:root body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
   filter: brightness(0.96);
 }
-:root:is([data-theme="dark"], [data-theme="amoled"]) body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .dock-tab, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
+:root:is([data-theme="dark"], [data-theme="amoled"]) body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
   filter: brightness(1.04);
-}
-:root body :is(.btn-modal-close, #btnOpenSettings, #btnOpenAddModal, .btn-add-cat, #btnCameraScan, #btnHeaderUploadScan, #btnClearSearch, #btnClearInventorySearch):not(:disabled):active {
-  transform: scale(0.91);
 }
 @media (prefers-reduced-motion: reduce) {
   :root body #featuresDialog[open],
@@ -2509,6 +2498,7 @@ html {
   }
   :root body button:active,
   :root body [role="button"]:active {
+    scale: 1 !important;
     transform: none !important;
   }
 }

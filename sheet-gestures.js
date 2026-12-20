@@ -201,6 +201,7 @@ function animateModalClose(modal, onClosed) {
   animations.push(...modal.getAnimations());
   // Completion follows the browser's animation timeline at any refresh rate.
   Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {
+    if (!modal.classList.contains('modal-closing')) return;
     modal.style.display = 'none';
     animations.forEach(animation => animation.cancel());
     controller?.reset();
@@ -234,29 +235,40 @@ function containModalScroll(backdrop) {
 window.SheetGestures = { bindSheetDrag, animateModalClose, containModalScroll };
 
 // Safari's browser chrome must follow the same dimmed field as the safe area.
+// Avoid per-frame :root custom-property mutations during modal entry animations,
+// which trigger full-document style recalculation and frame drops.
+let syncingStatusBar = false;
 function syncStatusBar() {
-  const root = document.documentElement;
-  const base = getComputedStyle(root).getPropertyValue('--app-header-background').trim();
-  const channels = base.match(/^#([\da-f]{6}|[\da-f]{3})$/i);
-  if (!channels) return;
-  let hex = channels[1];
-  if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
-  let rgb = [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
-  for (const modal of document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop, .cloud-consent-overlay')) {
-    const style = getComputedStyle(modal);
-    if (style.display === 'none' || style.visibility === 'hidden') continue;
-    const tint = style.backgroundColor.match(/[\d.]+/g)?.map(Number);
-    if (!tint || tint.length < 3) continue;
-    const alpha = tint[3] ?? 1;
-    rgb = rgb.map((value, i) => Math.round(value * (1 - alpha) + tint[i] * alpha));
+  if (syncingStatusBar) return;
+  syncingStatusBar = true;
+  try {
+    const root = document.documentElement;
+    const base = getComputedStyle(root).getPropertyValue('--app-header-background').trim();
+    const channels = base.match(/^#([\da-f]{6}|[\da-f]{3})$/i);
+    if (!channels) return;
+    let hex = channels[1];
+    if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+    let rgb = [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+    for (const modal of document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop, .cloud-consent-overlay')) {
+      if (modal.classList.contains('modal-closing') || modal.classList.contains('is-closing')) continue;
+      const style = getComputedStyle(modal);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const dimValue = style.getPropertyValue('--overlay-dim').trim() || style.backgroundColor;
+      const tint = dimValue.match(/[\d.]+/g)?.map(Number);
+      if (!tint || tint.length < 3) continue;
+      const alpha = tint[3] ?? 1;
+      rgb = rgb.map((value, i) => Math.round(value * (1 - alpha) + tint[i] * alpha));
+    }
+    const color = '#' + rgb.map(value => value.toString(16).padStart(2, '0')).join('');
+    if (root.style.getPropertyValue('--status-bar-background') !== color) {
+      root.style.setProperty('--status-bar-background', color);
+      root.style.backgroundColor = color;
+    }
+    const meta = document.getElementById('metaThemeColor');
+    if (meta && meta.content !== color) meta.content = color;
+  } finally {
+    syncingStatusBar = false;
   }
-  const color = '#' + rgb.map(value => value.toString(16).padStart(2, '0')).join('');
-  if (root.style.getPropertyValue('--status-bar-background') !== color) {
-    root.style.setProperty('--status-bar-background', color);
-    root.style.backgroundColor = color;
-  }
-  const meta = document.getElementById('metaThemeColor');
-  if (meta && meta.content !== color) meta.content = color;
 }
 function observeStatusBar() {
   const observer = new MutationObserver(syncStatusBar);
@@ -274,15 +286,6 @@ function observeStatusBar() {
     }
     syncStatusBar();
   }).observe(document.body, { childList: true });
-  document.addEventListener('animationstart', event => {
-    if (!event.target.matches('.ios-modal-backdrop, .ios-action-backdrop')) return;
-    const overlay = event.target;
-    const followAnimation = () => {
-      syncStatusBar();
-      if (overlay.getAnimations().some(animation => animation.playState === 'running')) requestAnimationFrame(followAnimation);
-    };
-    requestAnimationFrame(followAnimation);
-  });
   syncStatusBar();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observeStatusBar, { once: true });

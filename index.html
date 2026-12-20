@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-My9Q42aQFKwhBC8cHc3F8CyLJQR9PA7NrkXHgBIWBY8=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-Em52/+SmCL63qOaJEtGfrheOSMCvthsukN7FkiprClo=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6aY/vmwuV8INdCETp5CL4NxytLlG38akBC7OOGinGFg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-u/kHJjcoIihEEhlkmrik5b8/iHr9Ke/+FqZX8E6FWIE=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -22,6 +22,9 @@
       window.addEventListener('resize', updateAndroidViewport, { passive: true });
       updateAndroidViewport();
     }
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) {
+      try { screen.orientation?.lock?.('portrait')?.catch?.(() => {}); } catch {}
+    }
   </script>
   <title>期效管家</title>
   <meta name="description" content="極簡物品生命週期與保固管家：更換濾網耗材、食品效期、保固時間、日化開封天數。">
@@ -30,8 +33,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="style.css?v=2.0.1">
-    <script src="icons.js?v=2.0.1"></script>
+  <link rel="stylesheet" href="style.css?v=2.1">
+    <script src="icons.js?v=2.1"></script>
   <style>
     /* Flat icon system: consistent silhouettes, no gradients, highlights or shadows. */
     .flat-item-icon {
@@ -1013,7 +1016,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="theme-overrides.css?v=2.0.1">
+  <link rel="stylesheet" href="theme-overrides.css?v=2.1">
   <style>
     [data-theme="light"] body {
       background-color: #f3efe6;
@@ -2152,7 +2155,7 @@
 
         <!-- Bottom Left Version Badge (設置裡的左下角版本號碼) -->
         <div class="settings-version-wrap">
-          <span class="app-version-badge settings-version-badge" id="appVersionBadge">v2.0.1</span>
+          <span class="app-version-badge settings-version-badge" id="appVersionBadge">v2.1</span>
         </div>
 
         <!-- Extra bottom clearance to prevent bottom card frame from clipping text -->
@@ -3693,15 +3696,15 @@
     */
 
   </script>
-  <link rel="stylesheet" href="features-110.css?v=2.0.1">
-  <link rel="stylesheet" href="leaflet.min.css?v=2.0.1">
-  <link rel="stylesheet" href="trips.css?v=2.0.1">
-  <script src="lifecycle.js?v=2.0.1"></script>
-  <script src="botanical.js?v=2.0.1"></script>
-  <script src="features-110.js?v=2.0.1"></script>
-  <script src="leaflet.min.js?v=2.0.1"></script>
-  <script src="trips.js?v=2.0.1"></script>
-  <script src="sheet-gestures.js?v=2.0.1"></script>
+  <link rel="stylesheet" href="features-110.css?v=2.1">
+  <link rel="stylesheet" href="leaflet.min.css?v=2.1">
+  <link rel="stylesheet" href="trips.css?v=2.1">
+  <script src="lifecycle.js?v=2.1"></script>
+  <script src="botanical.js?v=2.1"></script>
+  <script src="features-110.js?v=2.1"></script>
+  <script src="leaflet.min.js?v=2.1"></script>
+  <script src="trips.js?v=2.1"></script>
+  <script src="sheet-gestures.js?v=2.1"></script>
   <script id="appLogicInline">
     const { bindSheetDrag, animateModalClose, containModalScroll } = window.SheetGestures || {
       bindSheetDrag() { },
@@ -3725,7 +3728,7 @@
 
       // ==========================================
       // 1. 常數與預設範本
-      const APP_VERSION = '2.0.1';
+      const APP_VERSION = '2.1';
       let features110 = null;
       function autoSyncIfLoggedIn() { features110?.changed(); }
       const STORAGE_KEY = 'lifespan_tracker_ios_v10';
@@ -8549,6 +8552,10 @@
       }
 
       function openSettingsModal() {
+        if (settingsModal.classList.contains('modal-closing')) {
+          settingsModal.getAnimations({ subtree: true }).forEach(a => a.cancel());
+          settingsModal.classList.remove('modal-closing');
+        }
         const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
         if (settingsThemeText) {
           if (currentTheme === 'amoled') settingsThemeText.textContent = '目前為 OLED純黑 模式';
@@ -8817,32 +8824,10 @@
       const homeSortToolbar = document.getElementById('homeSortToolbar');
 
       // 頂部選單按鈕（全部 / 將到期 / 已過期）點擊切換與篩選
+      // 按壓縮放統一交由 theme-overrides.css 的單一 scale 規則處理，避免與 JS transform 疊加。
       const homeFilterBtns = document.querySelectorAll('#segmentedPillsBar .home-filter-btn');
       homeFilterBtns.forEach(btn => {
-        let pressAnimation;
         const reduceFilterMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const animateFilterPress = (pressed) => {
-          if (reduceFilterMotion()) {
-            btn.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
-            return;
-          }
-          if (typeof btn.animate !== 'function') return;
-          const from = getComputedStyle(btn).transform;
-          pressAnimation?.cancel();
-          pressAnimation = btn.animate(
-            [{ transform: from === 'none' ? 'scale(1)' : from }, { transform: pressed ? 'scale(.96)' : 'scale(1)' }],
-            { duration: pressed ? 90 : 180, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }
-          );
-          if (!pressed) {
-            const releaseAnimation = pressAnimation;
-            releaseAnimation.finished.then(() => releaseAnimation.cancel()).catch(() => { });
-          }
-        };
-        btn.addEventListener('pointerdown', () => animateFilterPress(true));
-        btn.addEventListener('pointerup', () => animateFilterPress(false));
-        btn.addEventListener('pointercancel', () => animateFilterPress(false));
-        btn.addEventListener('pointerleave', () => animateFilterPress(false));
-        btn.addEventListener('blur', () => animateFilterPress(false));
         btn.addEventListener('click', function () {
           currentPillFilter = this.dataset.filter || 'all';
           homeFilterBtns.forEach(b => b.classList.toggle('active', b === btn));
@@ -8854,7 +8839,7 @@
               content.getAnimations().forEach(animation => animation.cancel());
               content.animate(
                 [{ transform: 'translateY(2px)', opacity: .7 }, { transform: 'translateY(0)', opacity: 1 }],
-                { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' }
+                { duration: 200, easing: 'cubic-bezier(.22,.72,.18,1)' }
               );
             });
           }
@@ -10665,7 +10650,7 @@
         stickyHeader.addEventListener('focusin', revealNavigation);
         floatingIslandDock.addEventListener('focusin', revealNavigation);
         window.addEventListener('app:navigation-reveal', revealNavigation);
-        reducedNavigationMotion.addEventListener('change', () => setHidden(false, true));
+        reducedNavigationMotion.addEventListener('change', () => setHidden(headerHidden, dockHidden, true));
         window.addEventListener('resize', () => {
           if (innerWidth === viewportWidth) return;
           viewportWidth = innerWidth;
@@ -12801,24 +12786,7 @@
 
       function ensureButtonListeners() {
         try {
-          // 1. 頂部選單按鈕（全部 / 將到期 / 已過期）
-          const homeFilterBtns = document.querySelectorAll('#segmentedPillsBar .home-filter-btn');
-          homeFilterBtns.forEach(btn => {
-            btn.onclick = function () {
-              currentPillFilter = this.dataset.filter || 'all';
-              homeFilterBtns.forEach(b => b.classList.toggle('active', b === btn));
-              renderCards();
-            };
-          });
-
-          // 2. 懸浮新增按鈕 (FAB) 與相關新增按鈕
-          const fabAddBtn = document.getElementById('fabAddBtn') || document.getElementById('btnAddItem') || document.getElementById('btnOpenAddModal');
-          if (fabAddBtn) {
-            fabAddBtn.onclick = function (e) {
-              e.preventDefault();
-              openAddModal();
-            };
-          }
+          // 僅補綁尚未由主流程綁定的備援按鈕，避免重複觸發 openSettingsModal / openAddModal / renderCards。
           const btnHeaderAdd = document.getElementById('btnHeaderAdd');
           if (btnHeaderAdd) {
             btnHeaderAdd.onclick = function (e) {
@@ -12826,16 +12794,13 @@
               openAddModal();
             };
           }
-
-          // 3. 設定按鈕
-          const btnOpenSettings = document.getElementById('btnOpenSettings') || document.getElementById('btnSettings');
-          if (btnOpenSettings) {
-            btnOpenSettings.onclick = function (e) {
+          const btnSettingsFallback = !document.getElementById('btnOpenSettings') && document.getElementById('btnSettings');
+          if (btnSettingsFallback) {
+            btnSettingsFallback.onclick = function (e) {
               e.preventDefault();
               openSettingsModal();
             };
           }
-
         } catch (btnErr) {
           console.warn('[ensureButtonListeners] error:', btnErr);
         }
@@ -13019,8 +12984,8 @@
 
   </script>
 
-  <script type="module" src="app.js?v=2.0.1"></script>
-  <script type="module" src="cloud-camera.js?v=2.0.1"></script>
+  <script type="module" src="app.js?v=2.1"></script>
+  <script type="module" src="cloud-camera.js?v=2.1"></script>
 
   <script>
     // Native selects retain mobile accessibility; a shared SVG identifies the selection.
@@ -13057,7 +13022,7 @@
   </script>
 
 
-  <script src="pill-motion.js?v=2.0.1"></script>
+  <script src="pill-motion.js?v=2.1"></script>
 </body>
 
 </html>
