@@ -509,7 +509,9 @@
   background: transparent;
   box-shadow: none;
   pointer-events: none;
-  transition: padding-top 320ms cubic-bezier(.4, 0, .2, 1);
+  transform: translate3d(0, var(--pin-top, 0px), 0);
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(.4, 0, .2, 1);
 }
 .trips-pinned-map-portal.trips-page-root.is-instant {
   transition: none;
@@ -517,14 +519,17 @@
 .trips-pinned-map-portal.trips-page-root::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: -180px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: -1;
   pointer-events: none;
   background-color: var(--app-header-background, #121212);
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 26px), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 26px), transparent 100%);
   opacity: 0;
-  transition: opacity 220ms cubic-bezier(.22, 1, .36, 1);
+  transition: opacity 320ms cubic-bezier(.22, .72, .18, 1);
   will-change: opacity;
   transform: translateZ(0);
 }
@@ -632,24 +637,133 @@
   text-align: center;
 }
 
+.trips-map-canvas-wrap {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
 .trips-map-canvas {
   width: 100%;
   height: 225px;
   background: #e8f0f7;
   position: relative;
   z-index: 1;
-  transition: height 280ms cubic-bezier(.22, 1, .36, 1);
   touch-action: none;
 }
 .trips-map-canvas .leaflet-tile-pane {
   /* 保留水域淡藍、綠地柔和綠與道路層次，同時微降飽和度避免背景道路與導航路線搶色 */
   filter: saturate(0.84) brightness(1.03) contrast(0.97);
 }
-.trips-map-card.expanded .trips-map-canvas {
-  height: 380px;
+.trips-map-icon-btn {
+  width: 32px;
+  height: 30px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.trips-map-icon-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.trips-map-fab-stack {
+  position: absolute;
+  right: 10px;
+  bottom: 24px;
+  z-index: 450;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trips-map-fab {
+  width: 36px;
+  height: 36px;
+  border-radius: 50% !important;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  color: #24332d;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.trips-map-fab svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.trips-map-fab.is-locating {
+  color: #0a84ff;
+  animation: tripsSyncPulse 0.9s ease-in-out infinite alternate;
+}
+.trips-user-loc-dot {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0a84ff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.55);
+  position: relative;
+}
+.trips-user-loc-pulse {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: rgba(10, 132, 255, 0.28);
+  animation: tripsLiveHalo 2.2s ease-out infinite;
+  pointer-events: none;
+}
+
+/* 全螢幕地圖模式 */
+body.trips-map-fullscreen-open {
+  overflow: hidden !important;
+}
+.trips-pinned-map-portal.is-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 11500 !important;
+  padding: 0 !important;
+  transform: none !important;
+  will-change: auto;
+  background: var(--ios-surface, #ffffff);
+  pointer-events: auto !important;
+  display: flex !important;
+  flex-direction: column;
+}
+.trips-pinned-map-portal.is-fullscreen::before {
+  display: none !important;
+}
+.trips-map-card.is-fullscreen {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--ios-surface, #ffffff);
+}
+.trips-map-card.is-fullscreen .trips-map-canvas {
+  flex: 1 1 auto;
+  height: auto !important;
+  min-height: 0;
+}
+.trips-map-card.is-fullscreen .trips-map-fab-stack {
+  right: 14px;
+  bottom: max(28px, calc(18px + env(safe-area-inset-bottom, 0px)));
 }
 
 .trips-num-marker {
+  box-sizing: border-box;
   background: #355c50;
   border: 2.5px solid #ffffff;
   color: #ffffff;
@@ -671,6 +785,7 @@
   box-shadow: 0 0 0 6px rgba(10, 132, 255, 0.24), 0 4px 12px rgba(10, 132, 255, 0.45);
 }
 .trips-transit-stop-badge {
+  box-sizing: border-box;
   width: 22px;
   height: 22px;
   border-radius: 50%;

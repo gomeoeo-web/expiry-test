@@ -365,6 +365,9 @@ window.installExpiryTrips = function (app) {
   let baseTileLayer = null;
   let mapMarkers = [];
   let routeLayers = [];
+  let routeHitSegments = []; // [{ legIndex, pts }] 供點擊容錯偵測用
+  let userLocationLayers = [];
+  let lastUserLatLng = null;
   let currentRouteLegs = [];
   let routeCache = new Map();
   let transitLegCache = new Map();
@@ -978,14 +981,27 @@ window.installExpiryTrips = function (app) {
     if (region === 'world') {
       baseTileLayer = window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19,
+        maxNativeZoom: 18,
         attribution: '&copy; Esri'
       }).addTo(map);
       if (titleEl) titleEl.textContent = '全球地圖';
     } else {
-      baseTileLayer = window.L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+      let twTileLoaded = false;
+      let twTileErrors = 0;
+      const twLayer = window.L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
         maxZoom: 19,
+        maxNativeZoom: 18,
         attribution: '&copy; 國土測繪中心'
-      }).addTo(map);
+      });
+      twLayer.on('tileload', () => { twTileLoaded = true; });
+      twLayer.on('tileerror', () => {
+        if (twTileLoaded || baseTileLayer !== twLayer) return;
+        twTileErrors += 1;
+        if (twTileErrors >= 4) {
+          updateBaseTileLayer('world');
+        }
+      });
+      baseTileLayer = twLayer.addTo(map);
       if (titleEl) titleEl.textContent = '台灣地圖';
     }
   }
@@ -1008,7 +1024,14 @@ window.installExpiryTrips = function (app) {
     updateBaseTileLayer();
 
     map.on('click', async (e) => {
-      if (!pickOnMapMode) return;
+      if (!pickOnMapMode) {
+        // 點擊地圖上路線容錯偵測（手機觸控容忍半徑 24px）
+        const hitLeg = findNearestRouteLegAtPoint(e.containerPoint, 24);
+        if (hitLeg >= 0) {
+          selectLegFromMap(hitLeg);
+        }
+        return;
+      }
       const targetTripId = getActiveTrip()?.localId || '';
       const targetDayId = getActiveDay()?.id || '';
       const { lat, lng } = e.latlng;
@@ -1032,10 +1055,179 @@ window.installExpiryTrips = function (app) {
     return true;
   }
 
+  function clearUserLocationLayers() {
+    if (!map) return;
+    for (const layer of userLocationLayers) { try { map.removeLayer(layer); } catch {} }
+    userLocationLayers = [];
+  }
+
+  function renderUserLocationOnMap(lat, lng, accuracy = 0) {
+    if (!map || !window.L) return;
+    clearUserLocationLayers();
+    lastUserLatLng = [lat, lng];
+    if (Number.isFinite(accuracy) && accuracy > 8 && accuracy < 1500) {
+      userLocationLayers.push(window.L.circle([lat, lng], {
+        radius: accuracy,
+        color: '#0a84ff',
+        weight: 1,
+        opacity: 0.35,
+        fillColor: '#0a84ff',
+        fillOpacity: 0.12,
+        interactive: false
+      }).addTo(map));
+    }
+    const icon = window.L.divIcon({
+      className: '',
+      html: '<div class="trips-user-loc-dot"><span class="trips-user-loc-pulse"></span></div>',
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+    userLocationLayers.push(window.L.marker([lat, lng], {
+      icon,
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: 600
+    }).addTo(map));
+  }
+
+  function fitAllStopsOnMap() {
+    if (!map || !window.L) return;
+    const day = getActiveDay();
+    const trip = getActiveTrip();
+    if (!day || !day.stops.length) {
+      app.toast('目前尚未安排景點');
+      return;
+    }
+    if (activeLegIdx >= 0 || activeStepRef) {
+      activeLegIdx = -1;
+      activeStepRef = null;
+      const mode = getDayTravelMode(trip, day);
+      drawRouteLegsOnMap(currentRouteLegs, day.stops, mode);
+      renderTimeline();
+    }
+    const pts = [];
+    for (const s of day.stops) {
+      const lat = Number(s.lat);
+      const lng = Number(s.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) pts.push([lat, lng]);
+    }
+    if (!pts.length) return;
+    if (pts.length === 1) {
+      map.flyTo(pts[0], 15, { duration: 0.4 });
+    } else {
+      try { map.fitBounds(window.L.latLngBounds(pts), { padding: [32, 32], maxZoom: 16 }); } catch {}
+    }
+  }
+
+  function locateUserOnMap() {
+    if (!map || !window.L) return;
+    const btn = document.getElementById('tripsLocateBtn');
+    if (!navigator.geolocation) {
+      app.toast('此裝置不支援定位功能');
+      return;
+    }
+    btn?.classList.add('is-locating');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        btn?.classList.remove('is-locating');
+        const { latitude, longitude, accuracy } = pos.coords || {};
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+        renderUserLocationOnMap(latitude, longitude, accuracy);
+        map.flyTo([latitude, longitude], Math.max(map.getZoom() || 15, 15), { duration: 0.45 });
+      },
+      (err) => {
+        btn?.classList.remove('is-locating');
+        if (err?.code === 1) app.toast('未開啟定位權限，請至系統設定允許定位');
+        else if (err?.code === 3) app.toast('定位逾時，請稍後再試');
+        else app.toast('目前無法取得您的位置');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+    );
+  }
+
+  function selectLegFromMap(legIndex) {
+    if (pickOnMapMode) return;
+    const trip = getActiveTrip();
+    const day = getActiveDay();
+    if (!day || legIndex < 0 || legIndex >= currentRouteLegs.length) return;
+    const mode = getDayTravelMode(trip, day);
+    activeStepRef = null;
+    activeLegIdx = activeLegIdx === legIndex ? -1 : legIndex;
+    drawRouteLegsOnMap(currentRouteLegs, day.stops, mode);
+    const wrap = document.getElementById('tripsTimeline');
+    if (wrap) {
+      wrap.querySelectorAll('.trips-leg-row[data-leg-idx]').forEach((r) => {
+        const idx = Number(r.dataset.legIdx);
+        r.classList.toggle('is-leg-focused', activeLegIdx === idx);
+        r.classList.toggle('is-leg-dimmed', activeLegIdx >= 0 && activeLegIdx !== idx);
+      });
+      wrap.querySelectorAll('.trips-transit-chip, .trips-walk-chip').forEach((chip) => {
+        chip.classList.remove('is-step-focused', 'is-step-dimmed');
+      });
+    }
+    if (activeLegIdx >= 0 && map && window.L) {
+      const leg = currentRouteLegs[activeLegIdx];
+      const pts = [];
+      if (mode === 'transit' && Array.isArray(leg?.steps)) {
+        for (const st of leg.steps) {
+          const sp = (Array.isArray(st.roadCoords) && st.roadCoords.length >= 2)
+            ? st.roadCoords
+            : (st.encodedPolyline ? decodePolyline(st.encodedPolyline) : []);
+          pts.push(...sp);
+        }
+      } else if (Array.isArray(leg?.coords) && leg.coords.length >= 2) {
+        pts.push(...leg.coords);
+      }
+      if (pts.length < 2 && day.stops[activeLegIdx] && day.stops[activeLegIdx + 1]) {
+        pts.push([day.stops[activeLegIdx].lat, day.stops[activeLegIdx].lng], [day.stops[activeLegIdx + 1].lat, day.stops[activeLegIdx + 1].lng]);
+      }
+      if (pts.length >= 2) {
+        try { map.fitBounds(window.L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 }); } catch {}
+      }
+      if (!mapExpanded && wrap) {
+        const legRow = wrap.querySelector(`.trips-leg-row[data-leg-idx="${activeLegIdx}"]`);
+        legRow?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      }
+    }
+  }
+
+  function pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    if (dx === 0 && dy === 0) return (px - x1) ** 2 + (py - y1) ** 2;
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
+    const projX = x1 + t * dx;
+    const projY = y1 + t * dy;
+    return (px - projX) ** 2 + (py - projY) ** 2;
+  }
+
+  function findNearestRouteLegAtPoint(containerPt, maxDistPx = 24) {
+    if (!map || !containerPt || !routeHitSegments.length) return -1;
+    const maxSq = maxDistPx * maxDistPx;
+    let bestLeg = -1;
+    let bestSq = maxSq;
+    for (const seg of routeHitSegments) {
+      const pts = seg.pts;
+      if (!Array.isArray(pts) || pts.length < 2) continue;
+      let prev = map.latLngToContainerPoint(pts[0]);
+      for (let k = 1; k < pts.length; k++) {
+        const cur = map.latLngToContainerPoint(pts[k]);
+        const dSq = pointToSegmentDistSq(containerPt.x, containerPt.y, prev.x, prev.y, cur.x, cur.y);
+        if (dSq < bestSq) {
+          bestSq = dSq;
+          bestLeg = seg.legIndex;
+        }
+        prev = cur;
+      }
+    }
+    return bestLeg;
+  }
+
   function clearRouteLayers() {
     if (!map) return;
     for (const layer of routeLayers) { try { map.removeLayer(layer); } catch {} }
     routeLayers = [];
+    routeHitSegments = [];
   }
 
   function isSparseRoadTransitStep(step, pts) {
@@ -1168,23 +1360,46 @@ window.installExpiryTrips = function (app) {
       transitStationBadges.push(entry);
     };
 
-    const drawSegment = (pts, { color, weight, opacity, dashArray = null, dimmed = false }) => {
-      routeLayers.push(window.L.polyline(pts, {
+    const drawSegment = (pts, { color, weight, opacity, dashArray = null, dimmed = false, legIndex = -1 }) => {
+      const clickable = legIndex >= 0;
+      const casing = window.L.polyline(pts, {
         color: routeCasingColor,
         weight: weight + 3.5,
         opacity: dimmed ? 0.16 : 0.92,
         dashArray,
         lineCap: 'round',
-        lineJoin: 'round'
-      }).addTo(map));
-      routeLayers.push(window.L.polyline(pts, {
+        lineJoin: 'round',
+        interactive: false
+      }).addTo(map);
+      const line = window.L.polyline(pts, {
         color,
         weight,
         opacity,
         dashArray,
         lineCap: 'round',
-        lineJoin: 'round'
-      }).addTo(map));
+        lineJoin: 'round',
+        interactive: false
+      }).addTo(map);
+      routeLayers.push(casing, line);
+      if (clickable) {
+        routeHitSegments.push({ legIndex, pts });
+        // 寬 28px 的透明實線點擊熱區（不受虛線間隙影響），讓手指與滑鼠都能精準點中路線
+        const hitLine = window.L.polyline(pts, {
+          color: '#000000',
+          weight: 28,
+          opacity: 0.001,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: true,
+          bubblingMouseEvents: false
+        }).addTo(map);
+        hitLine.on('click', (ev) => {
+          if (pickOnMapMode) return;
+          window.L.DomEvent.stopPropagation(ev);
+          selectLegFromMap(legIndex);
+        });
+        routeLayers.push(hitLine);
+      }
     };
 
     const pushRouteWithCasing = (pts, opts) => {
@@ -1221,13 +1436,14 @@ window.installExpiryTrips = function (app) {
               weight: walkWeight,
               opacity: stepDimmed ? 0.22 : 0.95,
               dashArray: '1 9',
-              dimmed: stepDimmed
+              dimmed: stepDimmed,
+              legIndex: i
             });
           } else {
             const color = pickTransitStepColor(step, legFallbackColor);
             const weight = stepDimmed ? 3.5 : (stepFocused ? 7 : 5.5);
             const opacity = stepDimmed ? 0.22 : (stepFocused ? 0.98 : 0.94);
-            pushRouteWithCasing(pts, { color, weight, opacity, dimmed: stepDimmed });
+            pushRouteWithCasing(pts, { color, weight, opacity, dimmed: stepDimmed, legIndex: i });
             addTransitStationBadge(pts[0], step, color, stepDimmed, stepFocused);
             addTransitStationBadge(pts[pts.length - 1], step, color, stepDimmed, stepFocused);
           }
@@ -1240,7 +1456,8 @@ window.installExpiryTrips = function (app) {
           weight: isDimmed ? 3.5 : (isFocused ? 6.5 : 5.5),
           opacity: isDimmed ? 0.28 : 0.95,
           dashArray: mode === 'foot' ? '5 7' : null,
-          dimmed: isDimmed
+          dimmed: isDimmed,
+          legIndex: i
         });
         return;
       }
@@ -1252,7 +1469,8 @@ window.installExpiryTrips = function (app) {
             weight: isDimmed ? 3.5 : (isFocused ? 6.5 : 5.5),
             opacity: isDimmed ? 0.28 : 0.95,
             dashArray: mode === 'foot' ? '5 7' : null,
-            dimmed: isDimmed
+            dimmed: isDimmed,
+            legIndex: i
           });
           return;
         }
@@ -1264,7 +1482,8 @@ window.installExpiryTrips = function (app) {
           weight: isDimmed ? 3 : 4,
           opacity: isDimmed ? 0.25 : 0.88,
           dashArray: '6 8',
-          dimmed: isDimmed
+          dimmed: isDimmed,
+          legIndex: i
         });
       }
     });
@@ -1804,12 +2023,24 @@ window.installExpiryTrips = function (app) {
               <span class="trips-map-title" id="tripsMapRegionLabel">台灣地圖</span>
               <div class="trips-map-actions">
                 <button type="button" class="trips-chip-btn" id="tripsPickMapBtn">點地圖</button>
-                <button type="button" class="trips-chip-btn" id="tripsExpandMapBtn">展開</button>
+                <button type="button" class="trips-chip-btn trips-map-icon-btn" id="tripsExpandMapBtn" aria-label="全螢幕展開地圖" title="全螢幕展開地圖">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
                 <button type="button" class="trips-chip-btn gmap" id="tripsGmapRouteBtn">Google 導航</button>
               </div>
             </div>
             <div class="trips-pick-banner" id="tripsPickBanner" hidden>請直接點擊地圖任一處，即可標記為本日新景點</div>
-            <div class="trips-map-canvas" id="tripsMapCanvas"></div>
+            <div class="trips-map-canvas-wrap">
+              <div class="trips-map-canvas" id="tripsMapCanvas"></div>
+              <div class="trips-map-fab-stack" aria-label="地圖快速控制">
+                <button type="button" class="trips-map-fab" id="tripsFitAllBtn" aria-label="顯示全部景點全景" title="顯示全部景點全景">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M20 9V5a1 1 0 0 0-1-1h-4"/><path d="M4 15v4a1 1 0 0 0 1 1h4"/><path d="M20 15v4a1 1 0 0 1-1 1h-4"/><circle cx="12" cy="12" r="2.2"/></svg>
+                </button>
+                <button type="button" class="trips-map-fab" id="tripsLocateBtn" aria-label="定位目前位置" title="定位目前位置">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/><circle cx="12" cy="12" r="7"/></svg>
+                </button>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -2803,14 +3034,21 @@ window.installExpiryTrips = function (app) {
         const stop = liveDay.stops.find((s) => s.id === sid);
         if (!stop) return;
         activeStopId = sid;
+        renderTimeline();
+        snapStopCardBelowMap(sid);
         if (map && Number.isFinite(Number(stop.lat)) && Number.isFinite(Number(stop.lng))) {
           mapMarkers.forEach((m) => {
             m.getElement()?.querySelector('.trips-num-marker')?.classList.toggle('active', m._tripStopId === sid);
           });
-          map.flyTo([Number(stop.lat), Number(stop.lng)], 15, { duration: 0.45 });
+          // 待下方捲動與置頂地圖 portal 同步完成後再執行 flyTo，避免搬移 DOM 中斷飛行縮放
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (activeStopId !== sid || !map) return;
+              map.invalidateSize({ animate: false });
+              map.flyTo([Number(stop.lat), Number(stop.lng)], 15, { duration: 0.45 });
+            });
+          });
         }
-        renderTimeline();
-        snapStopCardBelowMap(sid);
       });
 
       // 長按景點卡片拖曳上下排序
@@ -4395,22 +4633,165 @@ window.installExpiryTrips = function (app) {
     btn.addEventListener('click', () => switchDetailSubTab(btn.dataset.subtab, true));
   });
 
-  document.getElementById('tripsPickMapBtn')?.addEventListener('click', () => setPickMode());
-  document.getElementById('tripsExpandMapBtn')?.addEventListener('click', () => {
-    mapExpanded = !mapExpanded;
-    document.getElementById('tripsMapCard')?.classList.toggle('expanded', mapExpanded);
-    const btn = document.getElementById('tripsExpandMapBtn');
-    if (btn) btn.textContent = mapExpanded ? '收合' : '展開';
-    setTimeout(() => {
-      map?.invalidateSize();
-      const slot = document.getElementById('tripsMapStickySlot');
-      const card = document.getElementById('tripsMapCard');
-      if (slot && card && card.parentElement === pinnedMapPortal) {
-        slot.style.minHeight = `${card.offsetHeight}px`;
+  const EXPAND_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  const COLLAPSE_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+  let mapFullscreenAnim = null;
+
+  function buildInsetClip(rect, radiusPx = 22) {
+    const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 844;
+    const top = Math.max(0, Math.round(rect.top));
+    const left = Math.max(0, Math.round(rect.left));
+    const right = Math.max(0, Math.round(vw - rect.right));
+    const bottom = Math.max(0, Math.round(vh - rect.bottom));
+    return `inset(${top}px ${right}px ${bottom}px ${left}px round ${radiusPx}px)`;
+  }
+
+  function refitMapForFullscreen(paddingPx = 44) {
+    if (!map || !window.L) return;
+    const trip = getActiveTrip();
+    const day = getActiveDay();
+    if (!day || !day.stops?.length) return;
+    const mode = getDayTravelMode(trip, day);
+    const pts = [];
+    if (activeLegIdx >= 0 && activeLegIdx < currentRouteLegs.length) {
+      const leg = currentRouteLegs[activeLegIdx];
+      if (mode === 'transit' && Array.isArray(leg?.steps)) {
+        for (const st of leg.steps) {
+          const sp = (Array.isArray(st.roadCoords) && st.roadCoords.length >= 2)
+            ? st.roadCoords
+            : (st.encodedPolyline ? decodePolyline(st.encodedPolyline) : []);
+          pts.push(...sp);
+        }
+      } else if (Array.isArray(leg?.coords) && leg.coords.length >= 2) {
+        pts.push(...leg.coords);
       }
-      scheduleSyncPinnedMap();
-      notifyLayoutHeight();
-    }, 300);
+    }
+    if (pts.length < 2) {
+      for (const s of day.stops) {
+        const lat = Number(s.lat);
+        const lng = Number(s.lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) pts.push([lat, lng]);
+      }
+    }
+    if (!pts.length) return;
+    if (pts.length === 1) {
+      map.flyTo(pts[0], paddingPx >= 40 ? 16 : 15, { duration: 0.3 });
+    } else {
+      try {
+        map.fitBounds(window.L.latLngBounds(pts), { padding: [paddingPx, paddingPx], maxZoom: 16, animate: !prefersReducedMotion() });
+      } catch {}
+    }
+  }
+
+  function setMapFullscreen(nextExpanded) {
+    const target = Boolean(nextExpanded);
+    if (target === mapExpanded) return;
+    mapExpanded = target;
+    const card = document.getElementById('tripsMapCard');
+    const slot = document.getElementById('tripsMapStickySlot');
+    const btn = document.getElementById('tripsExpandMapBtn');
+    if (btn) {
+      btn.innerHTML = mapExpanded ? COLLAPSE_ICON_SVG : EXPAND_ICON_SVG;
+      const label = mapExpanded ? '收合全螢幕地圖' : '全螢幕展開地圖';
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    }
+    if (!card || !slot) return;
+    if (mapFullscreenAnim) {
+      try { mapFullscreenAnim.cancel(); } catch {}
+      mapFullscreenAnim = null;
+    }
+
+    if (mapExpanded) {
+      cancelMapPinAnim();
+      const fromRect = card.getBoundingClientRect();
+      resetScheduleScrollEffects(document.getElementById('tripsPanelSchedule'));
+      slot.style.minHeight = `${Math.round(fromRect.height) || 275}px`;
+      pinnedMapPortal.classList.remove('is-active');
+      pinnedMapPortal.classList.add('is-instant', 'is-fullscreen');
+      pinnedMapPortal.style.removeProperty('--pin-top');
+      pinnedMapPortal.hidden = false;
+      card.style.width = '';
+      card.style.marginLeft = '';
+      card.classList.add('expanded', 'is-fullscreen');
+      pinnedMapPortal.appendChild(card);
+      document.body.classList.add('trips-map-fullscreen-open');
+      map?.invalidateSize({ animate: false });
+
+      if (!prefersReducedMotion() && typeof card.animate === 'function' && fromRect.width > 0 && fromRect.height > 0) {
+        const startClip = buildInsetClip(fromRect, 22);
+        const anim = card.animate(
+          [
+            { clipPath: startClip, opacity: 0.94 },
+            { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }
+          ],
+          { duration: 240, easing: 'cubic-bezier(.22, .72, .18, 1)' }
+        );
+        mapFullscreenAnim = anim;
+        anim.finished.then(() => {
+          if (mapFullscreenAnim === anim) mapFullscreenAnim = null;
+          map?.invalidateSize({ animate: false });
+          if (mapExpanded) refitMapForFullscreen();
+        }).catch(() => {});
+      } else {
+        requestAnimationFrame(() => {
+          map?.invalidateSize({ animate: false });
+          if (mapExpanded) refitMapForFullscreen();
+        });
+      }
+    } else {
+      const finishCollapse = () => {
+        document.body.classList.remove('trips-map-fullscreen-open');
+        card.classList.remove('expanded', 'is-fullscreen');
+        pinnedMapPortal.classList.remove('is-fullscreen');
+        slot.appendChild(card);
+        slot.style.minHeight = '';
+        pinnedMapPortal.hidden = true;
+        lastAppliedPinTop = null;
+        lastPinWidth = null;
+        lastPinLeft = null;
+        requestAnimationFrame(() => {
+          syncPinnedMapPosition();
+          map?.invalidateSize({ animate: false });
+          refitMapForFullscreen(28);
+          notifyLayoutHeight();
+        });
+      };
+
+      const slotRect = slot.getBoundingClientRect();
+      const pinTop = getPinnedMapTopOffset();
+      const targetRect = slotRect.top < pinTop
+        ? { left: slotRect.left, right: slotRect.right, top: pinTop, bottom: pinTop + (slotRect.height || 275) }
+        : slotRect;
+
+      if (!prefersReducedMotion() && typeof card.animate === 'function' && targetRect.width > 0) {
+        const endClip = buildInsetClip(targetRect, 22);
+        const anim = card.animate(
+          [
+            { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
+            { clipPath: endClip, opacity: 0.92 }
+          ],
+          { duration: 190, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }
+        );
+        mapFullscreenAnim = anim;
+        anim.finished.then(() => {
+          if (mapFullscreenAnim === anim) mapFullscreenAnim = null;
+          try { anim.cancel(); } catch {}
+          if (!mapExpanded) finishCollapse();
+        }).catch(() => {});
+      } else {
+        finishCollapse();
+      }
+    }
+  }
+
+  document.getElementById('tripsPickMapBtn')?.addEventListener('click', () => setPickMode());
+  document.getElementById('tripsExpandMapBtn')?.addEventListener('click', () => setMapFullscreen(!mapExpanded));
+  document.getElementById('tripsFitAllBtn')?.addEventListener('click', fitAllStopsOnMap);
+  document.getElementById('tripsLocateBtn')?.addEventListener('click', locateUserOnMap);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && mapExpanded) setMapFullscreen(false);
   });
 
   function syncNavPrefUi() {
@@ -4613,6 +4994,7 @@ window.installExpiryTrips = function (app) {
   // =========================================================================
   window.addEventListener('app:tab-changed', (ev) => {
     const tab = ev.detail?.tab;
+    if (tab !== 'trips' && mapExpanded) setMapFullscreen(false);
     if (tab === 'trips') {
       if (viewMode === 'detail' && getActiveTrip()) {
         ensureMapReady();
@@ -4655,27 +5037,32 @@ window.installExpiryTrips = function (app) {
   function getPinnedMapTopOffset() {
     const appContainer = document.querySelector('.ios-app-container');
     const safeTop = appContainer ? (parseFloat(getComputedStyle(appContainer).paddingTop) || 12) : 12;
+    const minTop = Math.round(Math.max(8, safeTop));
     const header = document.querySelector('.ios-header');
     if (header) {
       const isMobile = window.matchMedia('(max-width: 600px)').matches;
-      const isHiddenByNav = isMobile && (
-        header.classList.contains('header-hidden')
-        || header.dataset.navigationState === 'hidden'
-      );
-      if (isHiddenByNav) {
-        return Math.round(Math.max(8, safeTop));
-      }
-      const headerTop = parseFloat(getComputedStyle(header).top);
+      const isHiddenByNav = header.classList.contains('header-hidden')
+        || header.dataset.navigationState === 'hidden';
+      if (isHiddenByNav) return minTop;
+
+      const headerStyle = getComputedStyle(header);
+      const isPinnedHeader = headerStyle.position === 'fixed' || headerStyle.position === 'sticky';
       const headerHeight = header.offsetHeight;
-      if (headerHeight > 0 && Number.isFinite(headerTop)) {
-        return Math.round(headerTop + headerHeight + 8);
-      }
-      const r = header.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.bottom > safeTop + 2 && r.bottom <= 180) {
-        return Math.round(r.bottom + 8);
+      if (headerHeight > 0) {
+        if (isMobile && isPinnedHeader) {
+          // 行動版頂部列固定滑動，使用最終停駐座標避免讀取到動畫中段值
+          const headerTop = parseFloat(headerStyle.top);
+          const restingTop = Number.isFinite(headerTop) ? headerTop : safeTop;
+          return Math.round(restingTop + headerHeight + 8);
+        }
+        // 非固定頂部列（例如較寬螢幕／桌機版）會隨頁面捲出畫面，實際捲出後地圖直接貼齊頂部
+        const r = header.getBoundingClientRect();
+        if (r.width > 0 && r.bottom > minTop + 2 && r.bottom <= 180) {
+          return Math.round(r.bottom + 8);
+        }
       }
     }
-    return Math.round(Math.max(8, safeTop));
+    return minTop;
   }
   function cancelMapPinAnim() {
     if (mapPinAnim) {
@@ -4742,12 +5129,12 @@ window.installExpiryTrips = function (app) {
       card.style.width = '';
       card.style.marginLeft = '';
       pinnedMapPortal.hidden = true;
-      pinnedMapPortal.style.paddingTop = '';
+      pinnedMapPortal.style.removeProperty('--pin-top');
       lastAppliedPinTop = null;
       lastPinWidth = null;
       lastPinLeft = null;
       if (slot) slot.style.minHeight = '';
-      // 若滑回原位時有微小位差，用短暫位移動畫順滑歸位
+      // 若滑回原位時有微小位差，用柔和位移動畫順滑歸位（卡片尺寸不變，不在此幀同步 invalidateSize 以免掉幀）
       if (!prefersReducedMotion()) {
         const nextRect = card.getBoundingClientRect();
         const dy = prevRect.top - nextRect.top;
@@ -4755,14 +5142,14 @@ window.installExpiryTrips = function (app) {
           mapPinAnim = card.animate([
             { transform: `translate3d(0, ${dy}px, 0)` },
             { transform: 'translate3d(0, 0, 0)' }
-          ], { duration: 220, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+          ], { duration: 300, easing: 'cubic-bezier(.22, .72, .18, 1)' });
         }
       }
       return;
     }
     pinnedMapPortal.classList.remove('is-active');
     pinnedMapPortal.hidden = true;
-    pinnedMapPortal.style.paddingTop = '';
+    pinnedMapPortal.style.removeProperty('--pin-top');
     lastAppliedPinTop = null;
     lastPinWidth = null;
     lastPinLeft = null;
@@ -4770,27 +5157,30 @@ window.installExpiryTrips = function (app) {
   }
   function syncPinnedMapPosition() {
     mapPinRaf = 0;
+    if (mapExpanded || mapFullscreenAnim) return;
     const slot = document.getElementById('tripsMapStickySlot');
     const card = document.getElementById('tripsMapCard');
     const panel = document.getElementById('tripsPanelSchedule');
     const detail = document.getElementById('tripsDetailView');
-    const slider = document.getElementById('viewsSliderViewport');
     if (!slot || !card) return;
     const isVisible = app.page?.() === 'trips'
       && viewMode === 'detail'
       && detail && detail.style.display !== 'none'
-      && panel && !panel.hidden
-      && (!slider || !slider.classList.contains('is-swiping'));
+      && panel && !panel.hidden;
     if (!isVisible) {
       unpinMapCard(slot, card);
       return;
     }
     const slotRect = slot.getBoundingClientRect();
-    const isHorizontallyCentered = slotRect.width > 0 && slotRect.left >= -4 && slotRect.right <= document.documentElement.clientWidth + 4;
+    const maxViewportW = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
+    // 僅在真的大幅水平滑向其他分頁（超過螢幕寬度 20%）時才解除置頂，避免上下捲動時的輕微斜向手勢或縮放誤差導致地圖取消置頂
+    const slotCenterX = slotRect.left + slotRect.width / 2;
+    const viewportCenterX = maxViewportW / 2;
+    const isHorizontallyCentered = slotRect.width > 0 && Math.abs(slotCenterX - viewportCenterX) <= Math.max(48, maxViewportW * 0.2);
     const pinTop = getPinnedMapTopOffset();
     if (isHorizontallyCentered && slotRect.top < pinTop) {
-      const exactWidth = +slotRect.width.toFixed(2);
-      const exactLeft = +slotRect.left.toFixed(2);
+      const exactWidth = +Math.min(slotRect.width, maxViewportW).toFixed(2);
+      const exactLeft = +Math.max(0, slotRect.left).toFixed(2);
       if (card.parentElement !== pinnedMapPortal) {
         cancelMapPinAnim();
         const cardRect = card.getBoundingClientRect();
@@ -4801,11 +5191,11 @@ window.installExpiryTrips = function (app) {
         lastPinWidth = exactWidth;
         lastPinLeft = exactLeft;
         pinnedMapPortal.classList.add('is-instant');
-        pinnedMapPortal.style.paddingTop = `${pinTop}px`;
+        pinnedMapPortal.style.setProperty('--pin-top', `${pinTop}px`);
         pinnedMapPortal.hidden = false;
         pinnedMapPortal.appendChild(card);
         lastAppliedPinTop = pinTop;
-        // 強制瀏覽器先提交起始位置，再啟動背景淡入與順暢滑入過渡
+        // 強制瀏覽器先提交起始位置，再啟動背景淡入與順暢滑入過渡（卡片尺寸相同，避免同步 invalidateSize 掉幀）
         void pinnedMapPortal.offsetHeight;
         pinnedMapPortal.classList.remove('is-instant');
         pinnedMapPortal.classList.add('is-active');
@@ -4813,7 +5203,7 @@ window.installExpiryTrips = function (app) {
           mapPinAnim = card.animate([
             { transform: `translate3d(0, ${dy}px, 0)` },
             { transform: 'translate3d(0, 0, 0)' }
-          ], { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+          ], { duration: 320, easing: 'cubic-bezier(.22, .72, .18, 1)' });
         }
       } else {
         if (lastPinWidth !== exactWidth) {
@@ -4825,7 +5215,7 @@ window.installExpiryTrips = function (app) {
           lastPinLeft = exactLeft;
         }
         if (lastAppliedPinTop !== pinTop) {
-          pinnedMapPortal.style.paddingTop = `${pinTop}px`;
+          pinnedMapPortal.style.setProperty('--pin-top', `${pinTop}px`);
           lastAppliedPinTop = pinTop;
         }
       }
@@ -4887,8 +5277,10 @@ window.installExpiryTrips = function (app) {
     if (!mapPinRaf) mapPinRaf = requestAnimationFrame(syncPinnedMapPosition);
   }
   window.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
+  document.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true, capture: true });
   window.addEventListener('scrollend', scheduleSyncPinnedMap, { passive: true });
   window.addEventListener('resize', scheduleSyncPinnedMap, { passive: true });
+  window.addEventListener('app:navigation-reveal', scheduleSyncPinnedMap, { passive: true });
   document.getElementById('viewPanelTrips')?.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
   document.getElementById('viewsSliderViewport')?.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
   const headerEl = document.querySelector('.ios-header');

@@ -17,7 +17,7 @@
   --dock-inset: 6px;
   --radius-dock-inner: max(0px, calc(var(--radius-container) - var(--dock-inset) - 1px));
 }
-:root body :where(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, [role="button"]) {
+:root body :where(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, [role="button"]:not(.leaflet-marker-icon)) {
   border-radius: var(--radius-control) !important;
 }
 :root body :is(.ios-item-card, .pending-card, .ios-modal-card, .ios-action-sheet, .nlp-confirm-dialog, .cloud-consent-dialog, .icon-picker-dialog, .dropdown-menu, .sort-menu, .category-dropdown-menu) {
@@ -44,7 +44,7 @@
 
 /* Circular arcs remain concentric when the inner radius subtracts the inset.
    Use the same geometry on older WebViews and browsers with corner-shape. */
-:root body :is(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, [role="button"], .ios-item-card, .pending-card, .ios-modal-card, .ios-action-sheet, .nlp-confirm-dialog, .cloud-consent-dialog, .icon-picker-dialog, .dropdown-menu, .sort-menu, .category-dropdown-menu, .card-icon-box, .sheet-emoji, .avatar-preview-box, .order-item-thumb, .picker-item-thumb, .nlp-confirm-icon-preview, #nlpConfirmImagePreview, .floating-island-dock, .dock-tab) {
+:root body :is(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, [role="button"]:not(.leaflet-marker-icon), .ios-item-card, .pending-card, .ios-modal-card, .ios-action-sheet, .nlp-confirm-dialog, .cloud-consent-dialog, .icon-picker-dialog, .dropdown-menu, .sort-menu, .category-dropdown-menu, .card-icon-box, .sheet-emoji, .avatar-preview-box, .order-item-thumb, .picker-item-thumb, .nlp-confirm-icon-preview, #nlpConfirmImagePreview, .floating-island-dock, .dock-tab) {
   corner-shape: round;
 }
 :root body .floating-island-dock {
@@ -1017,7 +1017,7 @@ html {
   --motion-press: 120ms;
   --transition-ios: var(--motion-press) var(--motion-ease);
 }
-:root body :is(button, [role="button"], summary, .ios-item-card, .pending-card) {
+:root body :is(button, [role="button"]:not(.leaflet-marker-icon), summary, .ios-item-card, .pending-card) {
   transition: scale var(--motion-press) var(--motion-ease),
     transform var(--motion-press) var(--motion-ease),
     opacity var(--motion-press) var(--motion-ease),
@@ -1025,7 +1025,7 @@ html {
     color var(--motion-press) var(--motion-ease),
     border-color var(--motion-press) var(--motion-ease);
 }
-:root body :is(button, [role="button"], summary, .ios-item-card, .pending-card):active:not(:disabled):not([aria-disabled="true"]) {
+:root body :is(button, [role="button"]:not(.leaflet-marker-icon), summary, .ios-item-card, .pending-card):active:not(:disabled):not([aria-disabled="true"]) {
   scale: .985;
 }
 :root body :is(input, textarea, select) {
@@ -1502,7 +1502,7 @@ html {
 }
 
 /* Motion hierarchy: tactile controls, stable navigation, solid modal surfaces. */
-:root body :is(button, [role="button"], summary, .ios-item-card, .pending-card):active:not(:disabled):not([aria-disabled="true"]) {
+:root body :is(button, [role="button"]:not(.leaflet-marker-icon), summary, .ios-item-card, .pending-card):active:not(:disabled):not([aria-disabled="true"]) {
   transform: none;
   transition-duration: 70ms;
 }
@@ -2471,13 +2471,13 @@ body::-webkit-scrollbar,
 /* ==========================================================================
    全站按鈕微按壓回饋：維持單一 scale 擁有者，避免與上方 scale: .985 疊加造成抖動
    ========================================================================== */
-:root body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .dock-tab, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .btn-modal-close, .icon-picker-option, .sort-option-card) {
+:root body :is(button, [role="button"]:not(.leaflet-marker-icon), .home-filter-btn, .category-chip, .subcat-pill, .dock-tab, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .btn-modal-close, .icon-picker-option, .sort-option-card) {
   transition: scale var(--motion-press) var(--motion-ease), transform var(--motion-press) var(--motion-ease), filter var(--motion-press) ease, background-color var(--motion-exit) ease, border-color var(--motion-exit) ease, box-shadow var(--motion-press) ease, opacity var(--motion-press) ease;
 }
-:root body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
+:root body :is(button, [role="button"]:not(.leaflet-marker-icon), .home-filter-btn, .category-chip, .subcat-pill, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
   filter: brightness(0.96);
 }
-:root:is([data-theme="dark"], [data-theme="amoled"]) body :is(button, [role="button"], .home-filter-btn, .category-chip, .subcat-pill, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
+:root:is([data-theme="dark"], [data-theme="amoled"]) body :is(button, [role="button"]:not(.leaflet-marker-icon), .home-filter-btn, .category-chip, .subcat-pill, .studio-pill-btn, .btn-sheet-action, .feature-button, .btn-ios-primary, .btn-ios-secondary, .icon-picker-option, .sort-option-card):not(:disabled):not([aria-disabled="true"]):not(#btnCameraScan):not(#btnHeaderUploadScan):not(#btnClearSearch):not(#btnClearInventorySearch):not(#btnBotanicalVisitor):active {
   filter: brightness(1.04);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2497,7 +2497,7 @@ body::-webkit-scrollbar,
     animation: none !important;
   }
   :root body button:active,
-  :root body [role="button"]:active {
+  :root body [role="button"]:not(.leaflet-marker-icon):active {
     scale: 1 !important;
     transform: none !important;
   }
