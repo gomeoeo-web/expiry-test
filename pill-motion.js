@@ -100,10 +100,21 @@
 
   const observer = new MutationObserver(records => {
     if (records.some(record => {
-      if (record.target.closest?.('.pill-motion-indicator')) return false;
-      if (record.type === 'childList') return [...record.addedNodes, ...record.removedNodes].some(node => !node.classList?.contains('pill-motion-indicator'));
-      if (record.attributeName === 'style') return record.target.matches('#itemModal,#nlpConfirmModal,.view-panel,#tripsDetailView,#tripsListView');
-      return record.target.matches(pillSelector + ',html,body') || states.has(record.target);
+      const target = record.target;
+      if (target.nodeType !== 1 || target.closest?.('.pill-motion-indicator')) return false;
+      if (record.type === 'childList') {
+        if (states.has(target)) return true;
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1 && !node.classList.contains('pill-motion-indicator') && (node.matches(pillSelector) || node.querySelector(pillSelector))) return true;
+        }
+        for (const node of record.removedNodes) {
+          if (node.nodeType === 1 && !node.classList.contains('pill-motion-indicator') && (node.matches(pillSelector) || node.querySelector(pillSelector))) return true;
+        }
+        return false;
+      }
+      if (record.attributeName === 'data-theme') return target === document.documentElement;
+      if (record.attributeName === 'style') return target.matches('#itemModal,#nlpConfirmModal,.view-panel,#tripsDetailView,#tripsListView');
+      return target.matches(pillSelector) || states.has(target);
     })) schedule();
   });
   observer.observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['class','aria-pressed','hidden','data-theme','style']});

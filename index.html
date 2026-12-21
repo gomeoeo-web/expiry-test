@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6aY/vmwuV8INdCETp5CL4NxytLlG38akBC7OOGinGFg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-u/kHJjcoIihEEhlkmrik5b8/iHr9Ke/+FqZX8E6FWIE=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-6aY/vmwuV8INdCETp5CL4NxytLlG38akBC7OOGinGFg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-RH23Dz1EEVTRMlxZL6AFw2qUSAoX8rZnLIp2ZeWMj4I=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -8541,6 +8541,11 @@
         if (appleStatusBarStyle) {
           appleStatusBarStyle.setAttribute('content', 'black-translucent');
         }
+        try {
+          window.Capacitor?.Plugins?.SystemBars?.setStyle?.({
+            style: validTheme === 'light' ? 'LIGHT' : 'DARK'
+          });
+        } catch (e) { }
         if (settingsThemeText) {
           if (validTheme === 'amoled') settingsThemeText.textContent = '目前為 OLED純黑 模式';
           else if (validTheme === 'light') settingsThemeText.textContent = '目前為暖調微文青淺色模式';
@@ -9173,7 +9178,10 @@
         if (navigationInProgress) return;
         navigationInProgress = true;
         navigationStartTab = currentNavTab;
-        viewsSliderViewport.style.height = '';
+        const neededH = Math.ceil(window.scrollY + window.innerHeight);
+        if (viewsSliderViewport.offsetHeight < neededH) {
+          viewsSliderViewport.style.height = neededH + 'px';
+        }
         setPanelsSwipingState(true);
         navTabs.forEach(key => {
           navPanels[key].style.visibility = 'visible';
@@ -9262,11 +9270,11 @@
           return;
         }
 
-        // Safari can run native scrolling independently of JavaScript callback frequency.
+        // Let native scrollend settle the transition; keep a fallback timer for engines without scrollend.
         viewsSliderViewport.scrollTo({ left: target, behavior: 'smooth' });
         panelSwitchSettleTimer = setTimeout(() => {
           viewsSliderViewport.dispatchEvent(new Event('scrollend'));
-        }, 100);
+        }, 320);
 
       }
 
@@ -10387,6 +10395,55 @@
       document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop').forEach(containModalScroll);
 
       bindSheetDrag(actionSheet, closeActionSheet);
+
+      // Android system back gesture / hardware back handler (One UI 8 / Android 16)
+      window.__handleAndroidBack = function () {
+        if (actionSheet && (actionSheet.style.display === 'flex' || actionSheet.style.display === 'block') && !actionSheet.classList.contains('modal-closing')) {
+          closeActionSheet();
+          return true;
+        }
+        const openDialog = document.querySelector('#featuresDialog[open], .icon-picker-dialog[open]');
+        if (openDialog) {
+          if (typeof openDialog.close === 'function') openDialog.close();
+          return true;
+        }
+        const openTripsSheets = Array.from(document.querySelectorAll('.trips-sheet-backdrop.open:not(.is-closing)'));
+        if (openTripsSheets.length) {
+          const topSheet = openTripsSheets[openTripsSheets.length - 1];
+          const closeBtn = topSheet.querySelector('[data-close-sheet]');
+          if (closeBtn) closeBtn.click();
+          else topSheet.click();
+          return true;
+        }
+        const consentOverlay = document.querySelector('.cloud-consent-overlay:not(.is-closing)');
+        if (consentOverlay && getComputedStyle(consentOverlay).display !== 'none') {
+          const cancelBtn = consentOverlay.querySelector('button[data-action="cancel"], .btn-cancel, button');
+          if (cancelBtn) cancelBtn.click();
+          return true;
+        }
+        const openModals = Array.from(document.querySelectorAll('.ios-modal-backdrop'))
+          .filter(el => (el.style.display === 'flex' || el.style.display === 'block' || el.classList.contains('active')) && !el.classList.contains('modal-closing'));
+        if (openModals.length) {
+          const topModal = openModals[openModals.length - 1];
+          const closeBtn = topModal.querySelector('[id^="btnClose"], .btn-modal-close, [data-close-modal]');
+          if (closeBtn) closeBtn.click();
+          else if (window.SheetGestures?.animateModalClose) window.SheetGestures.animateModalClose(topModal);
+          else topModal.style.display = 'none';
+          return true;
+        }
+        if (currentNavTab === 'trips') {
+          const tripsDetail = document.getElementById('tripsDetailView');
+          if (tripsDetail && tripsDetail.style.display !== 'none') {
+            const backBtn = document.getElementById('tripsBackToListBtn');
+            if (backBtn) { backBtn.click(); return true; }
+          }
+        }
+        if (currentNavTab && currentNavTab !== 'today') {
+          switchViewTab('today', true, true);
+          return true;
+        }
+        return false;
+      };
 
       // ==========================================
       // 主頁與物品分類 原生 CSS Scroll Snap 與滑動切換分頁

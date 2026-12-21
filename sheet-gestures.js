@@ -212,8 +212,26 @@ function animateModalClose(modal, onClosed) {
 
 function containModalScroll(backdrop) {
   let lastY = null;
+  let scrollEl = null;
+  let bypassTouch = false;
   backdrop.addEventListener('touchstart', event => {
-    lastY = event.touches.length === 1 ? event.touches[0].clientY : null;
+    if (event.touches.length !== 1) {
+      lastY = null;
+      scrollEl = null;
+      bypassTouch = false;
+      return;
+    }
+    lastY = event.touches[0].clientY;
+    bypassTouch = !!event.target.closest?.('input[type="range"], canvas.is-painting');
+    scrollEl = null;
+    if (!bypassTouch) {
+      for (let el = event.target; el && el !== backdrop; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) {
+          scrollEl = el;
+          break;
+        }
+      }
+    }
   }, { passive: true });
   backdrop.addEventListener('touchmove', event => {
     if (lastY === null || event.touches.length !== 1 || event.defaultPrevented) return;
@@ -221,12 +239,8 @@ function containModalScroll(backdrop) {
     const dy = y - lastY;
     lastY = y;
     if (!backdrop.classList.contains('modal-closing')) {
-      if (event.target.closest('input[type="range"], canvas.is-painting')) return;
-      // Allow the nearest scroll area that has room in the requested direction.
-      for (let el = event.target; el && el !== backdrop; el = el.parentElement) {
-        if (el.scrollHeight <= el.clientHeight || !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) continue;
-        if ((dy > 0 && el.scrollTop > 0) || (dy < 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return;
-      }
+      if (bypassTouch) return;
+      if (scrollEl && ((dy > 0 && scrollEl.scrollTop > 0) || (dy < 0 && scrollEl.scrollTop + scrollEl.clientHeight < scrollEl.scrollHeight - 1))) return;
     }
     if (event.cancelable) event.preventDefault();
   }, { passive: false });

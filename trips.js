@@ -1204,23 +1204,37 @@ window.installExpiryTrips = function (app) {
   function findNearestRouteLegAtPoint(containerPt, maxDistPx = 24) {
     if (!map || !containerPt || !routeHitSegments.length) return -1;
     const maxSq = maxDistPx * maxDistPx;
-    let bestLeg = -1;
-    let bestSq = maxSq;
+    const perLegMinSq = new Map();
     for (const seg of routeHitSegments) {
       const pts = seg.pts;
       if (!Array.isArray(pts) || pts.length < 2) continue;
       let prev = map.latLngToContainerPoint(pts[0]);
+      let legBest = perLegMinSq.has(seg.legIndex) ? perLegMinSq.get(seg.legIndex) : maxSq;
       for (let k = 1; k < pts.length; k++) {
         const cur = map.latLngToContainerPoint(pts[k]);
         const dSq = pointToSegmentDistSq(containerPt.x, containerPt.y, prev.x, prev.y, cur.x, cur.y);
-        if (dSq < bestSq) {
-          bestSq = dSq;
-          bestLeg = seg.legIndex;
-        }
+        if (dSq < legBest) legBest = dSq;
         prev = cur;
       }
+      if (legBest < maxSq) perLegMinSq.set(seg.legIndex, legBest);
     }
-    return bestLeg;
+    if (!perLegMinSq.size) return -1;
+
+    let otherBestLeg = -1;
+    let otherBestSq = maxSq;
+    for (const [legIdx, dSq] of perLegMinSq.entries()) {
+      if (legIdx === activeLegIdx) continue;
+      if (dSq < otherBestSq) {
+        otherBestSq = dSq;
+        otherBestLeg = legIdx;
+      }
+    }
+    const activeSq = perLegMinSq.has(activeLegIdx) ? perLegMinSq.get(activeLegIdx) : Infinity;
+    // 若已選中某條路線，點擊另一條路線（包含共線或交會點 16px 內）時優先切換過去，而非取消選取回全景
+    if (otherBestLeg >= 0 && (otherBestSq <= activeSq || otherBestSq <= 16 * 16)) {
+      return otherBestLeg;
+    }
+    return perLegMinSq.has(activeLegIdx) ? activeLegIdx : otherBestLeg;
   }
 
   function clearRouteLayers() {
@@ -1365,7 +1379,7 @@ window.installExpiryTrips = function (app) {
       const casing = window.L.polyline(pts, {
         color: routeCasingColor,
         weight: weight + 3.5,
-        opacity: dimmed ? 0.16 : 0.92,
+        opacity: dimmed ? 0.48 : 0.92,
         dashArray,
         lineCap: 'round',
         lineJoin: 'round',
@@ -1382,23 +1396,8 @@ window.installExpiryTrips = function (app) {
       }).addTo(map);
       routeLayers.push(casing, line);
       if (clickable) {
+        // 統一交由 map.on('click') 依各路段真實像素距離判定，避免最上層高亮路線的寬熱區搶走鄰近其他路線的點擊
         routeHitSegments.push({ legIndex, pts });
-        // 寬 28px 的透明實線點擊熱區（不受虛線間隙影響），讓手指與滑鼠都能精準點中路線
-        const hitLine = window.L.polyline(pts, {
-          color: '#000000',
-          weight: 28,
-          opacity: 0.001,
-          lineCap: 'round',
-          lineJoin: 'round',
-          interactive: true,
-          bubblingMouseEvents: false
-        }).addTo(map);
-        hitLine.on('click', (ev) => {
-          if (pickOnMapMode) return;
-          window.L.DomEvent.stopPropagation(ev);
-          selectLegFromMap(legIndex);
-        });
-        routeLayers.push(hitLine);
       }
     };
 
@@ -1430,19 +1429,19 @@ window.installExpiryTrips = function (app) {
           const stepFocused = isFocused && (!hasActiveStep || isSelectedStep);
           const isWalk = step.travelMode === 'WALK';
           if (isWalk) {
-            const walkWeight = stepDimmed ? 3 : (stepFocused ? 5.5 : 4.5);
+            const walkWeight = stepDimmed ? 3.5 : (stepFocused ? 5.5 : 4.5);
             pushRouteWithCasing(pts, {
               color: '#2f6fe4',
               weight: walkWeight,
-              opacity: stepDimmed ? 0.22 : 0.95,
+              opacity: stepDimmed ? 0.46 : 0.95,
               dashArray: '1 9',
               dimmed: stepDimmed,
               legIndex: i
             });
           } else {
             const color = pickTransitStepColor(step, legFallbackColor);
-            const weight = stepDimmed ? 3.5 : (stepFocused ? 7 : 5.5);
-            const opacity = stepDimmed ? 0.22 : (stepFocused ? 0.98 : 0.94);
+            const weight = stepDimmed ? 4 : (stepFocused ? 7 : 5.5);
+            const opacity = stepDimmed ? 0.48 : (stepFocused ? 0.98 : 0.94);
             pushRouteWithCasing(pts, { color, weight, opacity, dimmed: stepDimmed, legIndex: i });
             addTransitStationBadge(pts[0], step, color, stepDimmed, stepFocused);
             addTransitStationBadge(pts[pts.length - 1], step, color, stepDimmed, stepFocused);
@@ -1453,8 +1452,8 @@ window.installExpiryTrips = function (app) {
       if (leg.coords && leg.coords.length >= 2) {
         pushRouteWithCasing(leg.coords, {
           color: legFallbackColor,
-          weight: isDimmed ? 3.5 : (isFocused ? 6.5 : 5.5),
-          opacity: isDimmed ? 0.28 : 0.95,
+          weight: isDimmed ? 4 : (isFocused ? 6.5 : 5.5),
+          opacity: isDimmed ? 0.48 : 0.95,
           dashArray: mode === 'foot' ? '5 7' : null,
           dimmed: isDimmed,
           legIndex: i
@@ -1466,8 +1465,8 @@ window.installExpiryTrips = function (app) {
         if (pts.length >= 2) {
           pushRouteWithCasing(pts, {
             color: legFallbackColor,
-            weight: isDimmed ? 3.5 : (isFocused ? 6.5 : 5.5),
-            opacity: isDimmed ? 0.28 : 0.95,
+            weight: isDimmed ? 4 : (isFocused ? 6.5 : 5.5),
+            opacity: isDimmed ? 0.48 : 0.95,
             dashArray: mode === 'foot' ? '5 7' : null,
             dimmed: isDimmed,
             legIndex: i
@@ -1479,8 +1478,8 @@ window.installExpiryTrips = function (app) {
       if (stops[i] && stops[i + 1]) {
         pushRouteWithCasing([[stops[i].lat, stops[i].lng], [stops[i + 1].lat, stops[i + 1].lng]], {
           color: legFallbackColor,
-          weight: isDimmed ? 3 : 4,
-          opacity: isDimmed ? 0.25 : 0.88,
+          weight: isDimmed ? 3.5 : 4,
+          opacity: isDimmed ? 0.45 : 0.88,
           dashArray: '6 8',
           dimmed: isDimmed,
           legIndex: i
@@ -3073,9 +3072,17 @@ window.installExpiryTrips = function (app) {
       };
 
       let dragKind = null; // 'touch' | 'pointer'
+      let activeTouchMove = null;
+      const detachActiveTouchMove = () => {
+        if (activeTouchMove) {
+          window.removeEventListener('touchmove', activeTouchMove, { passive: false });
+          activeTouchMove = null;
+        }
+      };
 
       const endDrag = (commit) => {
         cancelHold();
+        detachActiveTouchMove();
         if (!dragging) {
           pointerId = null;
           dragKind = null;
@@ -3131,7 +3138,15 @@ window.installExpiryTrips = function (app) {
           card.classList.add('is-dragging');
           card.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
           try { navigator.vibrate?.(18); } catch {}
-          if (kind === 'pointer') {
+          if (kind === 'touch') {
+            detachActiveTouchMove();
+            activeTouchMove = (ev) => {
+              if (dragKind !== 'touch' || !dragging) return;
+              const pt = [...ev.touches].find((t) => t.identifier === pointerId);
+              if (pt) updateDragMove(pt.clientX, pt.clientY, ev);
+            };
+            window.addEventListener('touchmove', activeTouchMove, { passive: false });
+          } else if (kind === 'pointer') {
             try { card.setPointerCapture(id); } catch {}
           }
         }, 240);
@@ -3180,17 +3195,17 @@ window.installExpiryTrips = function (app) {
         }
       };
 
-      // 手機觸控改由 touch 事件 + passive:false 攔截捲動，避免長按後滑動被瀏覽器原生捲動搶走並觸發 pointercancel
+      // 一般捲動階段維持 passive:true 不阻擋原生 120Hz 捲動，長按進入拖曳後才動態掛上 passive:false
       card.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) { endDrag(false); return; }
         const t = e.touches[0];
         beginHold(t.clientX, t.clientY, t.identifier, 'touch', e.target);
       }, { passive: true });
       card.addEventListener('touchmove', (e) => {
-        if (dragKind !== 'touch') return;
+        if (dragKind !== 'touch' || dragging) return;
         const t = [...e.touches].find((pt) => pt.identifier === pointerId);
-        if (t) updateDragMove(t.clientX, t.clientY, e);
-      }, { passive: false });
+        if (t) updateDragMove(t.clientX, t.clientY, null);
+      }, { passive: true });
       card.addEventListener('touchend', (e) => {
         if (dragKind !== 'touch') return;
         const matched = [...e.changedTouches].some((pt) => pt.identifier === pointerId);
@@ -4723,10 +4738,10 @@ window.installExpiryTrips = function (app) {
         const startClip = buildInsetClip(fromRect, 22);
         const anim = card.animate(
           [
-            { clipPath: startClip, opacity: 0.94 },
+            { clipPath: startClip, opacity: 0.96 },
             { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }
           ],
-          { duration: 240, easing: 'cubic-bezier(.22, .72, .18, 1)' }
+          { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
         );
         mapFullscreenAnim = anim;
         anim.finished.then(() => {
@@ -4770,9 +4785,9 @@ window.installExpiryTrips = function (app) {
         const anim = card.animate(
           [
             { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 },
-            { clipPath: endClip, opacity: 0.92 }
+            { clipPath: endClip, opacity: 0.95 }
           ],
-          { duration: 190, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }
+          { duration: 280, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }
         );
         mapFullscreenAnim = anim;
         anim.finished.then(() => {
@@ -5142,7 +5157,7 @@ window.installExpiryTrips = function (app) {
           mapPinAnim = card.animate([
             { transform: `translate3d(0, ${dy}px, 0)` },
             { transform: 'translate3d(0, 0, 0)' }
-          ], { duration: 300, easing: 'cubic-bezier(.22, .72, .18, 1)' });
+          ], { duration: 460, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
         }
       }
       return;
@@ -5184,7 +5199,9 @@ window.installExpiryTrips = function (app) {
       if (card.parentElement !== pinnedMapPortal) {
         cancelMapPinAnim();
         const cardRect = card.getBoundingClientRect();
-        const dy = Math.max(-40, Math.min(40, cardRect.top - pinTop));
+        const rawDelta = cardRect.top - pinTop;
+        const isFastFlick = rawDelta < -18;
+        const dy = Math.max(-28, Math.min(28, rawDelta));
         slot.style.minHeight = `${cardRect.height}px`;
         card.style.width = `${exactWidth}px`;
         card.style.marginLeft = `${exactLeft}px`;
@@ -5195,15 +5212,37 @@ window.installExpiryTrips = function (app) {
         pinnedMapPortal.hidden = false;
         pinnedMapPortal.appendChild(card);
         lastAppliedPinTop = pinTop;
-        // 強制瀏覽器先提交起始位置，再啟動背景淡入與順暢滑入過渡（卡片尺寸相同，避免同步 invalidateSize 掉幀）
-        void pinnedMapPortal.offsetHeight;
-        pinnedMapPortal.classList.remove('is-instant');
-        pinnedMapPortal.classList.add('is-active');
-        if (!prefersReducedMotion() && Math.abs(dy) > 1) {
-          mapPinAnim = card.animate([
-            { transform: `translate3d(0, ${dy}px, 0)` },
-            { transform: 'translate3d(0, 0, 0)' }
-          ], { duration: 320, easing: 'cubic-bezier(.22, .72, .18, 1)' });
+        // 避免在 120Hz 捲動幀中強制同步排版（offsetHeight），改於下一幀切換過渡狀態
+        requestAnimationFrame(() => {
+          if (card.parentElement !== pinnedMapPortal) return;
+          pinnedMapPortal.classList.remove('is-instant');
+          pinnedMapPortal.classList.add('is-active');
+        });
+        if (!prefersReducedMotion()) {
+          card.style.transformOrigin = 'center top';
+          if (isFastFlick) {
+            // 放慢版 iOS 輕阻尼彈簧物理曲線：柔和滑入、緩慢微壓縮與舒緩回正
+            mapPinAnim = card.animate([
+              { transform: 'translate3d(0, -14px, 0) scale(0.992, 1.008)', opacity: 0.92, offset: 0 },
+              { transform: 'translate3d(0, 2px, 0) scale(1.006, 0.986)', opacity: 1, offset: 0.46 },
+              { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1, offset: 1 }
+            ], { duration: 620, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+          } else if (Math.abs(dy) > 1) {
+            mapPinAnim = card.animate([
+              { transform: `translate3d(0, ${dy}px, 0) scale(1, 1)`, offset: 0 },
+              { transform: 'translate3d(0, 1px, 0) scale(1.003, 0.994)', offset: 0.48 },
+              { transform: 'translate3d(0, 0, 0) scale(1, 1)', offset: 1 }
+            ], { duration: 520, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+          }
+          if (mapPinAnim) {
+            const curAnim = mapPinAnim;
+            curAnim.finished.finally(() => {
+              if (mapPinAnim === curAnim) mapPinAnim = null;
+              card.style.transformOrigin = '';
+            });
+          } else {
+            card.style.transformOrigin = '';
+          }
         }
       } else {
         if (lastPinWidth !== exactWidth) {
@@ -5274,13 +5313,14 @@ window.installExpiryTrips = function (app) {
   }
 
   function scheduleSyncPinnedMap() {
+    if (app.page?.() !== 'trips' && pinnedMapPortal.hidden) return;
     if (!mapPinRaf) mapPinRaf = requestAnimationFrame(syncPinnedMapPosition);
   }
   window.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
-  document.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true, capture: true });
   window.addEventListener('scrollend', scheduleSyncPinnedMap, { passive: true });
   window.addEventListener('resize', scheduleSyncPinnedMap, { passive: true });
   window.addEventListener('app:navigation-reveal', scheduleSyncPinnedMap, { passive: true });
+  window.addEventListener('app:tab-changed', scheduleSyncPinnedMap, { passive: true });
   document.getElementById('viewPanelTrips')?.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
   document.getElementById('viewsSliderViewport')?.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
   const headerEl = document.querySelector('.ios-header');

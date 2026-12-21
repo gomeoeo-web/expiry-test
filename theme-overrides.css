@@ -88,9 +88,9 @@ body, button, input, textarea, select {
    the home-indicator inset inside the sheet so no backdrop-colored strip
    remains at the bottom of the screen. */
 #actionSheet.ios-action-backdrop {
-  background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(10px) saturate(115%) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(115%) !important;
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   padding-bottom: 0.75rem;
 }
 
@@ -1698,15 +1698,31 @@ html {
     transform: translate3d(0, var(--nav-offset, 0px), 0);
     transition: none;
   }
-  /* The status-bar mask stays in place while the toolbar leaves the viewport. */
+  /* The status-bar mask stays in place while the toolbar leaves the viewport.
+     Keep at least 1px height so iOS Safari samples the page tint (#e3ebdc)
+     instead of the white floating search bar (.ios-header) for its status bar. */
   body::before {
     content: "";
     position: fixed;
     inset: 0 0 auto;
-    height: env(safe-area-inset-top, 0px);
-    background: var(--app-header-background);
+    height: max(1px, calc(env(safe-area-inset-top, 0px) + 10px));
+    background-color: var(--status-bar-background, var(--app-header-background));
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 max(1px, env(safe-area-inset-top, 0px)), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 max(1px, env(safe-area-inset-top, 0px)), transparent 100%);
     pointer-events: none;
     z-index: 30000;
+  }
+  :root[data-theme="light"] body::before {
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22256%22%20height%3D%22256%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cfilter%20id%3D%22paper%22%20x%3D%220%22%20y%3D%220%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20color-interpolation-filters%3D%22sRGB%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.22%20.48%22%20numOctaves%3D%223%22%20seed%3D%2214%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeDiffuseLighting%20surfaceScale%3D%22.7%22%20diffuseConstant%3D%221%22%20lighting-color%3D%22white%22%3E%3CfeDistantLight%20azimuth%3D%22225%22%20elevation%3D%2255%22%2F%3E%3C%2FfeDiffuseLighting%3E%3CfeComponentTransfer%3E%3CfeFuncR%20type%3D%22linear%22%20slope%3D%223%22%20intercept%3D%22-1.95%22%2F%3E%3CfeFuncG%20type%3D%22linear%22%20slope%3D%223%22%20intercept%3D%22-1.95%22%2F%3E%3CfeFuncB%20type%3D%22linear%22%20slope%3D%223%22%20intercept%3D%22-1.95%22%2F%3E%3CfeFuncA%20type%3D%22linear%22%20slope%3D%22.36%22%2F%3E%3C%2FfeComponentTransfer%3E%3C%2Ffilter%3E%3Cpath%20fill%3D%22white%22%20filter%3D%22url(%23paper)%22%20d%3D%22M0%200h256v256H0z%22%2F%3E%3C%2Fsvg%3E"), linear-gradient(180deg, #e3ebdc 0%, #e3ebdc 100%);
+    background-size: 256px 256px, 100% 100%;
+    background-repeat: repeat, no-repeat;
+    background-blend-mode: soft-light, normal;
+  }
+  :root[data-platform="android"][data-theme="light"] body::before {
+    background-image: linear-gradient(180deg, #e3ebdc 0%, #e3ebdc 100%);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-blend-mode: normal;
   }
 }
 
@@ -1798,6 +1814,13 @@ html {
   background-color: #f3efe6;
   transform: translateZ(0);
   contain: strict;
+}
+/* Avoid live SVG feTurbulence + soft-light blending on Android 120Hz WebView fixed layers. */
+:root[data-platform="android"][data-theme="light"]::before {
+  background-image: linear-gradient(180deg, #e3ebdc 0%, #e3ebdc 1%, #e8eee2 18%, #eef1e8 34%, #f0f1e9 45%, #f3efe6 50%, #f3efe6 100%);
+  background-size: 100% 100lvh;
+  background-repeat: no-repeat;
+  background-blend-mode: normal;
 }
 
 /* Give equal flex cells a stable containing width instead of intrinsic shrink-to-fit. */
