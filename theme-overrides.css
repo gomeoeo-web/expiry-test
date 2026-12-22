@@ -1514,11 +1514,12 @@ html {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: transform 240ms cubic-bezier(.22, .72, .18, 1);
+  transition: transform 300ms cubic-bezier(.22, .72, .18, 1), visibility 0s;
 }
 :root body .floating-island-dock.scroll-linked-navigation.dock-hidden {
   visibility: hidden;
   pointer-events: none;
+  transition: transform 380ms cubic-bezier(.22, .72, .18, 1), visibility 0s 380ms;
 }
 :root body :is(.ios-modal-backdrop, .ios-action-backdrop) {
   --overlay-dim: rgba(0, 0, 0, .42);
@@ -1543,6 +1544,7 @@ html {
 :root body .ios-action-sheet {
   animation-name: premiumSheetIn;
   animation-fill-mode: both;
+  will-change: transform;
 }
 :root body .ios-action-backdrop.modal-closing .ios-action-sheet {
   animation: premiumSheetOut var(--motion-exit) cubic-bezier(.4, 0, 1, 1) forwards !important;
@@ -1696,7 +1698,15 @@ html {
   :root { --app-header-top: max(12px, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px)); }
   :root body .ios-header.scroll-linked-navigation {
     transform: translate3d(0, var(--nav-offset, 0px), 0);
-    transition: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform 300ms cubic-bezier(.22, .72, .18, 1), visibility 0s;
+  }
+  :root body .ios-header.scroll-linked-navigation.header-hidden {
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 380ms cubic-bezier(.22, .72, .18, 1), visibility 0s 380ms;
   }
   /* The status-bar mask stays in place while the toolbar leaves the viewport.
      Keep at least 1px height so iOS Safari samples the page tint (#e3ebdc)

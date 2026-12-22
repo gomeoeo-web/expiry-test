@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1OuFnZ31Yh5JFiXvMGpMCSKX4wgnMiHOmfJIwxm9dHg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-ERuU/hk5j8J/WL1zKmdd3m11EHKVIQNWzenMhnkc7Gk=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1OuFnZ31Yh5JFiXvMGpMCSKX4wgnMiHOmfJIwxm9dHg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-yKoZdWnsSz4yh1DOab/Df1v8EpUx6ru/4vdxqlsGu58=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -8914,7 +8914,7 @@
         }
         settingsModal.style.display = 'flex';
         lockBodyScroll();
-        requestAnimationFrame(() => {
+        const refreshSettingsUI = () => {
           updateTrashBadge();
           updateSmartLensQuotaDisplays();
           if (typeof window !== 'undefined' && typeof window.updateAiModelSettingsUI === 'function') {
@@ -8938,7 +8938,17 @@
               }
             });
           }
-        });
+        };
+        const settingsCard = settingsModal.querySelector('.ios-modal-card');
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !settingsCard) {
+          refreshSettingsUI();
+        } else {
+          // Defer non-essential DOM updates until the entry animation finishes so 120Hz frames stay clear.
+          let refreshed = false;
+          const runOnce = () => { if (!refreshed) { refreshed = true; refreshSettingsUI(); } };
+          settingsCard.addEventListener('animationend', runOnce, { once: true });
+          setTimeout(runOnce, 260);
+        }
       }
 
       function closeSettingsModal() {

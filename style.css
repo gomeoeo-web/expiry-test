@@ -5624,7 +5624,6 @@ html.modal-open {
 body.modal-open {
   overflow: hidden !important;
   overscroll-behavior: none;
-  touch-action: pan-y;
 }
 
 .ios-modal-backdrop.modal-closing,
@@ -5644,21 +5643,21 @@ body.modal-open {
   touch-action: none;
 }
 
-body.modal-open .ios-modal-card,
-body.modal-open .ios-modal-scroll,
-body.modal-open .ios-settings-list {
-  touch-action: pan-y !important;
+/* Keep native vertical scrolling static to avoid full-subtree touch-action recalcs on modal toggle. */
+.ios-modal-card,
+.ios-modal-scroll,
+.ios-settings-list {
+  touch-action: pan-y;
 }
 
 body.modal-open .views-slider-viewport {
   overflow-x: hidden !important;
   scroll-snap-type: none !important;
-  touch-action: none !important;
+  pointer-events: none !important;
 }
 
 body.modal-open .view-panel {
   overflow-y: hidden !important;
-  touch-action: none !important;
 }
 
 /* ==========================================================================

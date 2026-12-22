@@ -263,7 +263,13 @@ window.SheetGestures = { bindSheetDrag, animateModalClose, containModalScroll };
 // Avoid per-frame :root custom-property mutations during modal entry animations,
 // which trigger full-document style recalculation and frame drops.
 let syncingStatusBar = false;
-function syncStatusBar() {
+let statusBarVarTimer = 0;
+function applyStatusBarVar(root, color) {
+  if (root.style.getPropertyValue('--status-bar-background') !== color) {
+    root.style.setProperty('--status-bar-background', color);
+  }
+}
+function syncStatusBar(deferVar = false) {
   if (syncingStatusBar) return;
   syncingStatusBar = true;
   try {
@@ -275,9 +281,9 @@ function syncStatusBar() {
     if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
     let rgb = [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
     for (const modal of document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop, .cloud-consent-overlay')) {
-      if (modal.classList.contains('modal-closing') || modal.classList.contains('is-closing')) continue;
+      if (modal.hidden || modal.classList.contains('modal-closing') || modal.classList.contains('is-closing')) continue;
       const style = getComputedStyle(modal);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) < 0.05) continue;
       const dimValue = style.getPropertyValue('--overlay-dim').trim() || style.backgroundColor;
       const tint = dimValue.match(/[\d.]+/g)?.map(Number);
       if (!tint || tint.length < 3) continue;
@@ -285,33 +291,39 @@ function syncStatusBar() {
       rgb = rgb.map((value, i) => Math.round(value * (1 - alpha) + tint[i] * alpha));
     }
     const color = '#' + rgb.map(value => value.toString(16).padStart(2, '0')).join('');
-    if (root.style.getPropertyValue('--status-bar-background') !== color) {
-      root.style.setProperty('--status-bar-background', color);
-      root.style.backgroundColor = color;
-    }
+    // Updating root.style.backgroundColor and metaThemeColor avoids inheriting a custom property
+    // recalculation across all DOM nodes during the opening/closing animation frame.
+    if (root.style.backgroundColor !== color) root.style.backgroundColor = color;
     const meta = document.getElementById('metaThemeColor');
     if (meta && meta.content !== color) meta.content = color;
+    clearTimeout(statusBarVarTimer);
+    if (deferVar && !reducedMotion()) {
+      statusBarVarTimer = setTimeout(() => applyStatusBarVar(root, color), 240);
+    } else {
+      applyStatusBarVar(root, color);
+    }
   } finally {
     syncingStatusBar = false;
   }
 }
 function observeStatusBar() {
-  const observer = new MutationObserver(syncStatusBar);
+  const observer = new MutationObserver(() => syncStatusBar(true));
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const meta = document.getElementById('metaThemeColor');
   if (meta) observer.observe(meta, { attributes: true, attributeFilter: ['content'] });
   const watchOverlay = modal => {
-    observer.observe(modal, { attributes: true, attributeFilter: ['style', 'class'] });
-    modal.addEventListener('animationend', syncStatusBar);
+    observer.observe(modal, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+    modal.addEventListener('animationend', () => syncStatusBar(false));
+    modal.addEventListener('transitionend', () => syncStatusBar(false));
   };
   document.querySelectorAll('.ios-modal-backdrop, .ios-action-backdrop, .cloud-consent-overlay').forEach(watchOverlay);
   new MutationObserver(records => {
     for (const record of records) for (const node of record.addedNodes) {
       if (node.nodeType === 1 && node.matches('.cloud-consent-overlay')) watchOverlay(node);
     }
-    syncStatusBar();
+    syncStatusBar(true);
   }).observe(document.body, { childList: true });
-  syncStatusBar();
+  syncStatusBar(false);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observeStatusBar, { once: true });
 else observeStatusBar();

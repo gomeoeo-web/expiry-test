@@ -1821,8 +1821,8 @@ window.installExpiry110 = function (app) {
     };
   }
   const HOLIDAY_AMBIENT_HEIGHT=340;
-  const HOLIDAY_AMBIENT_PLAY_MS=20000;
-  const HOLIDAY_AMBIENT_FADE_START_MS=18000;
+  const HOLIDAY_AMBIENT_PLAY_MS=15000;
+  const HOLIDAY_AMBIENT_FADE_START_MS=13000;
   const haState={id:'',dark:false,raf:0,lastTs:0,playStartTs:0,finished:false,particles:[],sprites:[],w:0,h:0,canvas:null,ctx:null};
   function stopHolidayAmbientLoop(){
     if(haState.raf){cancelAnimationFrame(haState.raf);haState.raf=0;}
@@ -2117,7 +2117,7 @@ window.installExpiry110 = function (app) {
       haState.finished=true;
       return;
     }
-    if(ts-haState.lastTs>=33.3){
+    if(ts-haState.lastTs>=16){
       const dt=Math.min(0.1,(ts-(haState.lastTs||ts))/1000);
       haState.lastTs=ts;
       const tSec=ts/1000;
