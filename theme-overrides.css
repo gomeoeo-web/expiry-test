@@ -268,7 +268,7 @@ html {
    alone scrolls away with the document and cannot protect the input field. */
 @media (max-width: 600px) {
   :root {
-    --app-header-top: max(1.2rem, calc(env(safe-area-inset-top, 0px) + 8px));
+    --app-header-top: max(1.2rem, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px));
     --app-header-background: #111111;
     overscroll-behavior-y: none;
   }
@@ -331,14 +331,14 @@ html {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  padding: max(16px, var(--safe-top, env(safe-area-inset-top, 0px))) 16px max(16px, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   overflow-y: auto;
   background: rgba(0, 0, 0, .58);
   overscroll-behavior: contain;
 }
 .cloud-consent-dialog {
   width: min(360px, 100%);
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 32px);
+  max-height: calc(100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--safe-bottom, env(safe-area-inset-bottom, 0px)) - 32px);
   margin: auto;
   padding: 24px;
   overflow-y: auto;
@@ -1057,15 +1057,15 @@ html {
 
 /* Scroll owns these transforms: timed easing would lag behind the finger. */
 .floating-island-dock.scroll-linked-navigation {
-  transform: translate(-50%, var(--nav-offset, 0px));
+  transform: translate3d(-50%, var(--nav-offset, 0px), 0);
   opacity: var(--nav-opacity, 1);
-  transition: none;
+  transition: transform 240ms cubic-bezier(.22, .72, .18, 1);
 }
 @media (max-width: 600px) {
   .ios-header.scroll-linked-navigation {
-    transform: translateY(var(--nav-offset, 0px));
+    transform: translate3d(0, var(--nav-offset, 0px), 0);
     opacity: var(--nav-opacity, 1);
-    transition: none;
+    transition: transform 240ms cubic-bezier(.22, .72, .18, 1);
   }
 }
 
@@ -1510,11 +1510,11 @@ html {
 :root body :is(.ios-item-card, .pending-card):active:not(:disabled):not([aria-disabled="true"]) { scale: .995; }
 :root body .view-panel { transition: none; }
 :root body .floating-island-dock.scroll-linked-navigation {
-  transform: translate(-50%, var(--nav-offset, 0px));
+  transform: translate3d(-50%, var(--nav-offset, 0px), 0);
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: none;
+  transition: transform 240ms cubic-bezier(.22, .72, .18, 1);
 }
 :root body .floating-island-dock.scroll-linked-navigation.dock-hidden {
   visibility: hidden;
@@ -1693,7 +1693,7 @@ html {
   transform: translate3d(-50%, var(--nav-offset, 0px), 0);
 }
 @media (max-width: 600px) {
-  :root { --app-header-top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px)); }
+  :root { --app-header-top: max(12px, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px)); }
   :root body .ios-header.scroll-linked-navigation {
     transform: translate3d(0, var(--nav-offset, 0px), 0);
     transition: none;
@@ -2170,7 +2170,7 @@ html {
 }
 
 /* Use the same inset on every item card, including pending items. */
-:root body .ios-item-card { padding: var(--item-card-inset) var(--item-card-inset) 10px; }
+:root body :is(.ios-item-card, #pendingItemsGrid .pending-card) { padding: var(--item-card-inset) var(--item-card-inset) 10px; }
 
 /* Full item names wrap naturally, including long brands and model numbers. */
 :root body .ios-item-card .card-item-title {
@@ -2195,8 +2195,9 @@ html {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
     row-gap: 0;
-    /* Layout containment prevents a card from inheriting its parent's rows. */
+    /* Layout containment (and content-visibility:auto) prevents a card from inheriting its parent's subgrid rows. */
     contain: style;
+    content-visibility: visible;
   }
   :root :is(body:not(.compact-list-mode) :is(#itemsGrid, #inventoryItemsGrid), body #sharedItemsGrid:not(.shared-list-mode)) > .ios-item-card > .card-summary {
     display: grid;
@@ -2288,10 +2289,19 @@ html {
 /* One compact status message, away from dialog headings and controls. */
 :root body .toast-container {
   top: auto;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  bottom: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 92px);
   width: max-content;
   max-width: min(360px, calc(100vw - 40px));
   z-index: 25000;
+}
+:root body .toast-container[popover] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  inset: auto auto calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 92px) 50%;
+  transform: translateX(-50%);
 }
 :root body .toast {
   background: #f5f5f7;

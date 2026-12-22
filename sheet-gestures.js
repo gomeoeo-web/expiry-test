@@ -115,22 +115,33 @@ function bindSheetDrag(modal, onDismiss, scrollArea) {
     }
   }
 
-  modal.addEventListener('touchstart', event => {
-    if (event.touches.length !== 1) { end(event, true); return; }
-    if (!gesture) start(event.touches[0], event, 'touch');
-  }, { passive: true });
-  modal.addEventListener('touchmove', event => {
+  function onTouchMove(event) {
     if (gesture?.kind !== 'touch') return;
-    if (event.touches.length !== 1) { end(event, true); return; }
+    if (event.touches.length !== 1) { attachTouchMove(false); end(event, true); return; }
     const point = Array.from(event.touches).find(touch => touch.identifier === gesture.id);
     if (point) move(point, event);
-  }, { passive: false });
+  }
+  function attachTouchMove(eligible) {
+    modal.removeEventListener('touchmove', onTouchMove, { passive: false });
+    if (eligible) modal.addEventListener('touchmove', onTouchMove, { passive: false });
+  }
+  modal.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) { attachTouchMove(false); end(event, true); return; }
+    if (!gesture) {
+      start(event.touches[0], event, 'touch');
+      attachTouchMove(!!gesture?.eligible);
+    }
+  }, { passive: true });
   modal.addEventListener('touchend', event => {
     if (gesture?.kind !== 'touch') return;
     const point = Array.from(event.changedTouches).find(touch => touch.identifier === gesture.id);
-    if (point) { if (gesture.mode === 'drag' && point.clientY !== gesture.lastY) move(point, event); end(event); }
+    if (point) {
+      if (gesture.mode === 'drag' && point.clientY !== gesture.lastY) move(point, event);
+      attachTouchMove(false);
+      end(event);
+    }
   }, { passive: false });
-  modal.addEventListener('touchcancel', event => end(event, true), { passive: true });
+  modal.addEventListener('touchcancel', event => { attachTouchMove(false); end(event, true); }, { passive: true });
 
   // Touch has one owner above; pointer events add mouse/pen support without double handling it.
   modal.addEventListener('pointerdown', event => {

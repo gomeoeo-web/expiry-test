@@ -192,7 +192,7 @@
     }
   ];
 
-  // 8 位花間小訪客（6 位常駐/偶遇 + 2 位稀有訪客；零過期與勤照料會提升稀有造訪機率）
+  // 18 位花間小訪客（含原有 8 位 + 新增 10 位台灣特有種；零過期與勤照料會提升稀有造訪機率）
   const VISITORS = [
     {
       id: 'honeybee', name: '採蜜小蜜蜂', rarity: 'common', rarityLabel: '常見訪客',
@@ -257,6 +257,86 @@
       greeting: '金黃羽翼閃著柔和晨光，帶來整日好運並替植物額外增添一天成長。',
       intro: '極為珍貴的金色小雀，象徵物盡其用與井井有條的好運生活，總在清單清爽零過期時悄然降臨枝頭。',
       unlockHint: '清單維持零過期並定期照料物品與植物時特別容易來訪'
+    },
+    {
+      id: 'formosan_magpie', name: '台灣藍鵲', rarity: 'uncommon', rarityLabel: '偶遇訪客',
+      bonusGrowth: false, timePref: 'morning',
+      perch: { x: 64, y: 20 },
+      greeting: '拖著寶藍色長尾掠過枝頭，清脆「嘎嘎」叫著替你加油打氣。',
+      intro: '台灣特有種國鳥候選，擁有寶藍羽衣與飄逸長尾，性情機靈又重群體情誼，喜歡結伴造訪溫暖明亮的窗邊。',
+      unlockHint: '清晨至上午時段打開應用程式，有機會遇見牠的身影'
+    },
+    {
+      id: 'mikado_pheasant', name: '台灣帝雉', rarity: 'rare', rarityLabel: '稀有訪客',
+      bonusGrowth: true, timePref: 'morning',
+      perch: { x: 76, y: 62 },
+      greeting: '踏著從容步伐在花盆旁駐足，低柔咕鳴送上山林祝福，成長推進一天。',
+      intro: '棲息於台灣中高海拔霧林的特有種，深藍帶金屬光澤的羽毛與黑白相間長尾極為優雅，被譽為「迷霧中的王者」。',
+      unlockHint: '保持清單零過期並持續照料植物，有機會迎來這位山林貴客'
+    },
+    {
+      id: 'swinhoes_pheasant', name: '藍腹鷳', rarity: 'rare', rarityLabel: '稀有訪客',
+      bonusGrowth: true, timePref: 'afternoon',
+      perch: { x: 78, y: 64 },
+      greeting: '閃耀寶藍羽翼與雪白背羽輕輕點頭，帶來平靜好運與一天額外成長。',
+      intro: '台灣特有種雉科鳥類，雄鳥擁有寶藍色胸腹與醒目的紅臉雪背，總在安靜柔和的午後悄然現身。',
+      unlockHint: '午後打開期效管家且維持零過期，機率大幅提升'
+    },
+    {
+      id: 'taiwan_barbet', name: '五色鳥', rarity: 'common', rarityLabel: '常見訪客',
+      bonusGrowth: false, timePref: 'morning',
+      perch: { x: 66, y: 26 },
+      greeting: '「郭、郭、郭」像敲響林間小木魚，幫你把一天的節奏敲得穩穩妥妥。',
+      intro: '台灣特有種，身披五彩羽毛的可愛樹林小僧侶，總在枝葉間發出節奏鮮明的低圓鳴聲，讓人一聽就覺得療癒。',
+      unlockHint: '平時多幫植物澆水，早晨至上午很常能聽見牠的聲音'
+    },
+    {
+      id: 'taiwan_yuhina', name: '冠羽畫眉', rarity: 'common', rarityLabel: '常見訪客',
+      bonusGrowth: false, timePref: 'morning',
+      perch: { x: 68, y: 22 },
+      greeting: '翹起蓬鬆小冠羽，輕快唱著「吐米酒～」向你問好。',
+      intro: '台灣特有種，最愛成群停在枝梢唱歌的活潑小鳥，頭頂可愛的羽冠配上辨識度極高的叫聲，總能瞬間點亮心情。',
+      unlockHint: '清晨至上午打開應用程式，特別容易遇見牠'
+    },
+    {
+      id: 'flamecrest', name: '火冠戴菊鳥', rarity: 'rare', rarityLabel: '稀有訪客',
+      bonusGrowth: true, timePref: 'morning',
+      perch: { x: 70, y: 18 },
+      greeting: '頭頂那抹橘紅小火冠在葉間閃爍，細語祝福替植物增添一天生機。',
+      intro: '台灣特有種，是台灣體型最小的鳥類之一，頭頂橘紅冠羽宛如一簇溫暖小火焰，只在細心呵護的花園裡短暫停留。',
+      unlockHint: '長期維持零過期並定期照料物品與植物時特別容易來訪'
+    },
+    {
+      id: 'taiwan_sika', name: '台灣梅花鹿', rarity: 'rare', rarityLabel: '稀有訪客',
+      bonusGrowth: true, timePref: 'evening',
+      perch: { x: 80, y: 66 },
+      greeting: '溫柔眨著黑亮大眼輕輕「咪」了一聲，送上來自草原的安寧祝福與一天成長。',
+      intro: '台灣特有亞種，身披溫潤白色梅花斑點的小鹿，性情溫馴優雅，是許多人心中最親切的寶島精靈。',
+      unlockHint: '傍晚或夜間打開期效管家且清單零過期時有機會遇見'
+    },
+    {
+      id: 'taiwan_bear', name: '台灣黑熊', rarity: 'rare', rarityLabel: '稀有訪客',
+      bonusGrowth: true, timePref: 'any',
+      perch: { x: 82, y: 64 },
+      greeting: '拍拍胸前雪白的 V 字毛斑，軟萌低哼著替你的生活打氣，成長推進一天。',
+      intro: '台灣最具代表性的特有亞種，胸前醒目的白色 V 字領結是牠的可愛標記，象徵堅定、守護與豐沛的自然生機。',
+      unlockHint: '保持清單零過期並持續照料植物，機率大幅提升'
+    },
+    {
+      id: 'formosan_serow', name: '台灣長鬃山羊', rarity: 'uncommon', rarityLabel: '偶遇訪客',
+      bonusGrowth: false, timePref: 'afternoon',
+      perch: { x: 84, y: 60 },
+      greeting: '輕巧踏上花盆邊緣「咩」了一聲，提醒你今天也要穩穩照顧自己。',
+      intro: '台灣特有種，身手矯健又帶點害羞氣質的山林小羊，喜歡在微涼的午後靜靜站在一旁陪伴。',
+      unlockHint: '午後打開應用程式並留意花盆周圍，有機會發現牠的身影'
+    },
+    {
+      id: 'swallowtail_tw', name: '台灣寬尾鳳蝶', rarity: 'rare', rarityLabel: '稀有訪客',
+      bonusGrowth: true, timePref: 'afternoon',
+      perch: { x: 68, y: 16 },
+      greeting: '揮動綴有紅白斑紋的寬尾雙翼完成授粉，替植物額外增添一天成長。',
+      intro: '台灣特有種國寶級蝴蝶，後翅帶著獨特的寬大尾突與紅白亮麗斑紋，翩然飛舞時宛如會移動的藝術品。',
+      unlockHint: '午後澆水並保持清單零過期，特別容易遇見這隻夢幻訪客'
     }
   ];
 
@@ -460,6 +540,36 @@
       language: '熱情、新鮮感與每一天的重新開始',
       intro: '油亮鋸齒綠葉襯托著五片寬闊波浪狀粉紅大花瓣，花心伸出扶桑獨有的長型雄蕊柱與五裂紅柱頭，每天清晨都會開出嶄新的一朵。',
       story: '昨天已經翻頁，今天又是一朵全新綻放的日子，帶著好奇心往前走吧。',
+      unlockHint: '持續照料常駐植物達第 14 天完整盛開即可收錄'
+    },
+    {
+      id: 'borage', name: '琉璃苣', latinName: 'Borago officinalis', flowerStyle: 'borage',
+      accent: '#3b6951', stemDark: '#284738', leafColor: '#588a70', leafLight: '#a4cbb4',
+      bloomColor: '#4d88e6', petalDeep: '#224c9e', petalOuter: '#5f99f5', petalInner: '#d9eaff', centerColor: '#2b2d38',
+      season: '草本花卉・春末至盛夏開花',
+      language: '勇氣、自由、獨立與逆境中的勇敢',
+      intro: '琉璃苣擁有覆著細柔絨毛的翠綠橢圓葉片與微垂的花梗，盛開時五片尖銳的星形琉璃藍花瓣向四周平展，花心鑲著潔白五角星環與醒目的深墨黑尖錐狀花藥。它總能憑著靈活聰明的適應力在各類土壤間自在生長，是歐洲花草傳統裡著名的勇氣之花。',
+      story: '不必等到一切都準備好才出發，帶著靈活的頭腦與一點點勇敢，你就能走出屬於自己的自由。',
+      unlockHint: '持續照料常駐植物達第 14 天完整盛開即可收錄'
+    },
+    {
+      id: 'columbine', name: '夢幻草（耬斗菜）', latinName: 'Aquilegia vulgaris', flowerStyle: 'columbine',
+      accent: '#3b635c', stemDark: '#264540', leafColor: '#58857d', leafLight: '#a6ccc4',
+      bloomColor: '#7f6bc9', petalDeep: '#4b3994', petalOuter: '#9683de', petalInner: '#faf6ff', centerColor: '#f2c138',
+      season: '宿根花卉・仲春至初夏開花',
+      language: '愚昧的純真、幸運與堅強的生命力',
+      intro: '夢幻草（耬斗菜）有著藍綠色三出圓裂的輕盈葉叢與纖細微彎的花莖，花朵結構極具辨識度：外層五片星狀展開的紫羅蘭色萼片，搭配內層五片向後延伸出長長彎鉤花距的粉白筒狀花瓣，花心垂出蓬鬆金黃花蕊，宛如凌空欲飛的五隻小鴿子。',
+      story: '即使曾經走過彎路或遇到挫折，保有那份純真與堅韌，總能在迷霧裡重新找到屬於自己的方向。',
+      unlockHint: '持續照料常駐植物達第 14 天完整盛開即可收錄'
+    },
+    {
+      id: 'calla_lily', name: '海芋（馬蹄蓮）', latinName: 'Zantedeschia aethiopica', flowerStyle: 'calla_lily',
+      accent: '#2e6143', stemDark: '#1e452e', leafColor: '#3e7a56', leafLight: '#8ec4a2',
+      bloomColor: '#e2dac0', petalDeep: '#b8b094', petalOuter: '#ffffff', petalInner: '#f7f4e8', centerColor: '#e8b82e',
+      season: '多年生球根・冬末至仲夏開花',
+      language: '突破、勇氣與堅韌的希望',
+      intro: '海芋（馬蹄蓮）並非傳統瓣片花卉，而由一片潔白如蠟質雕琢的漏斗狀佛焰苞優雅捲成馬蹄杯形，先端輕巧反捲，中央挺立著一柱溫潤金黃的肉穗花序，襯托著油亮深綠的箭形大葉。它能從濕地泥濘中亭亭玉立、破水而出，姿態清朗而充滿力量。',
+      story: '即便身處逆境與困境，也別忘了你擁有掙脫束縛、找到出路的勇氣與希望——沒有什麼能真正困住你。',
       unlockHint: '持續照料常駐植物達第 14 天完整盛開即可收錄'
     }
   ];
@@ -1361,6 +1471,18 @@
     } else if (style === 'heart') {
       inner = `<path d="M0 -3.5 C-13 -6.5 -20 -18.5 -10 -25.5 C-4 -29.5 0 -22.5 0 -22.5 C0 -22.5 4 -29.5 10 -25.5 C20 -18.5 13 -6.5 0 -3.5 Z" fill="${fill}" stroke="${st}" stroke-width=".9"/>` +
         `<path d="M0 -4 V-21.5 M0 -9.5 L-9 -14.5 M0 -9.5 L9 -14.5 M0 -14.5 L-10 -19.5 M0 -14.5 L10 -19.5 M0 -17.5 L-6 -22.5 M0 -17.5 L6 -22.5" stroke="${vein}" stroke-width=".6" opacity=".75"/>`;
+    } else if (style === 'biternate') {
+      // 耬斗菜（夢幻草）真實三出圓裂粉綠複葉
+      const lobe = (lx, ly, rot, sc2) => `<g transform="translate(${lx} ${ly}) rotate(${rot}) scale(${sc2})">` +
+        `<path d="M0 0 C-5.2 -2.2 -7.2 -7.4 -3.6 -9.8 C-1.8 -11 -1 -9.2 0 -10.8 C1 -9.2 1.8 -11 3.6 -9.8 C7.2 -7.4 5.2 -2.2 0 0 Z" fill="${fill}" stroke="${st}" stroke-width=".75" stroke-linejoin="round"/>` +
+        `<path d="M0 -1 V-9 M0 -3.5 L-3.2 -7 M0 -3.5 L3.2 -7" stroke="${vein}" stroke-width=".48" opacity=".78" stroke-linecap="round"/></g>`;
+      inner = `<path d="M0 -3.5 L0 -12 M0 -7.5 L-7 -12 M0 -7.5 L7 -12" stroke="${st}" stroke-width="1.05" stroke-linecap="round" fill="none"/>` +
+        lobe(-7.2, -11.8, -36, .88) + lobe(7.2, -11.8, 36, .88) + lobe(0, -12.6, 0, 1.02);
+    } else if (style === 'sagittate') {
+      // 海芋（馬蹄蓮）真實油亮箭形大葉
+      inner = `<path d="M0 -6.2 C-4.8 -2.8 -10.4 -2.2 -9.8 -7.8 C-9.2 -13.2 -4.8 -20.5 0 -31 C4.8 -20.5 9.2 -13.2 9.8 -7.8 C10.4 -2.2 4.8 -2.8 0 -6.2 Z" fill="${fill}" stroke="${st}" stroke-width=".88" stroke-linejoin="round"/>` +
+        `<path d="M0 -6.2 V-28.5 M0 -9.5 C-3.5 -10.2 -6 -8.8 -7.5 -6.8 M0 -9.5 C3.5 -10.2 6 -8.8 7.5 -6.8 M0 -13.5 C-3.8 -15 -5.8 -13.8 -7 -12.2 M0 -13.5 C3.8 -15 5.8 -13.8 7 -12.2 M0 -18.5 C-3 -19.8 -4.6 -18.8 -5.4 -17.5 M0 -18.5 C3 -19.8 4.6 -18.8 5.4 -17.5" fill="none" stroke="${vein}" stroke-width=".58" stroke-linecap="round" opacity=".78"/>` +
+        `<path d="M-2.2 -11 C-3.2 -16 -2.6 -22 -.8 -26.5" stroke="#ffffff" stroke-width=".65" opacity=".24" fill="none"/>`;
     } else {
       inner = `<path d="M0 -3.5 C-8.2 -8 -10.5 -18 0 -28.5 C10.5 -18 8.2 -8 0 -3.5 Z" fill="${fill}" stroke="${st}" stroke-width=".85"/>` +
         `<path d="M0 -4 V-26.5 M0 -9.5 L-5.5 -14 M0 -10.5 L5.5 -15 M0 -16 L-5.2 -20 M0 -17 L5.2 -21 M0 -21.5 L-3.2 -24" stroke="${vein}" stroke-width=".58" stroke-linecap="round" opacity=".78"/>`;
@@ -1772,6 +1894,66 @@
         `<path d="M0 0 Q3.2 -6.5 5.4 -14.8" stroke="${pd}" stroke-width=".8" stroke-linecap="round" fill="none"/>` +
         `<circle cx="3.2" cy="-10.2" r="1.2" fill="${c}"/><circle cx="5.2" cy="-11.5" r="1.2" fill="${c}"/><circle cx="3.6" cy="-12.8" r="1.2" fill="${c}"/><circle cx="6.2" cy="-13.6" r="1.15" fill="${c}"/>` +
         `<circle cx="5.6" cy="-15.4" r="1.45" fill="#b81d38" stroke="#fff2d6" stroke-width=".35"/>`;
+    } else if (id === 'borage') {
+      // 真實琉璃苣（Borago officinalis）：五片尖銳平展星形琉璃藍花瓣＋綠毛萼片＋潔白五角副花冠環＋醒目深墨黑尖錐狀花藥
+      let sepals = '', petals = '', corona = '';
+      for (let k = 0; k < 5; k++) {
+        const a = k * 72;
+        sepals += `<path d="M0 0 L-2.1 -6.5 L0 -12.6 L2.1 -6.5 Z" transform="rotate(${a + 36})" fill="${meta.accent}" stroke="${st}" stroke-width=".48" opacity=".92"/>`;
+        petals += `<path d="M0 -1.5 C-4.2 -4.2 -5.4 -9.5 0 -17.2 C5.4 -9.5 4.2 -4.2 0 -1.5 Z" transform="rotate(${a})" fill="${k % 2 === 0 ? po : pi}" stroke="${pd}" stroke-width=".62" stroke-linejoin="round"/>` +
+          `<path d="M0 -2.6 V-15.4 M0 -5.5 L-2.1 -10.8 M0 -5.5 L2.1 -10.8" transform="rotate(${a})" stroke="${meta.petalInner}" stroke-width=".42" opacity=".68" fill="none"/>`;
+        corona += `<path d="M0 -1.8 L-1.9 -4.4 L0 -6.4 L1.9 -4.4 Z" transform="rotate(${a})" fill="#f7fbff" stroke="${pd}" stroke-width=".35" opacity=".95"/>`;
+      }
+      // 中央深墨黑五枚合生尖錐狀花藥（Borage 經典「黑錐花心」）
+      const antherCone = `<g>` +
+        `<circle cx="0" cy="0" r="3.1" fill="#1e222e" stroke="#101218" stroke-width=".45"/>` +
+        `<path d="M-2.2 -1.2 L0 -8.2 L2.2 -1.2 Q0 1.4 -2.2 -1.2 Z" fill="#2b2f3d" stroke="#12141c" stroke-width=".48" transform="rotate(18)"/>` +
+        `<path d="M-.8 -2 L0 -7.2 M.8 -2 L0 -7.2" stroke="#5a6580" stroke-width=".4" opacity=".8" transform="rotate(18)"/>` +
+        `<circle cx="-.7" cy="-1.2" r=".75" fill="#7c8aad" opacity=".6"/>` +
+        `</g>`;
+      body = `${sepals}${petals}${corona}${antherCone}`;
+    } else if (id === 'columbine') {
+      // 真實夢幻草／耬斗菜（Aquilegia vulgaris）：後層 5 支修長彎鉤狀花距＋中層 5 片星展紫羅蘭萼片＋內層 5 片粉白杯狀花瓣＋蓬鬆金黃花蕊
+      let spurs = '', sepals = '', cup = '', stamens = '';
+      for (let k = 0; k < 5; k++) {
+        const a = k * 72 + 36;
+        // 招牌「彎鉤花距」（nectar spurs）自背面花間向外優雅放射並微鉤
+        spurs += `<g transform="rotate(${a})">` +
+          `<path d="M-1.9 -2.5 C-3.2 -8.2 -2.6 -14.8 -.2 -18.2 C1.4 -20.2 3.8 -19.2 3.6 -16.8 C3.4 -15.4 2.1 -15.2 1.6 -16.3 C1.2 -17.1 .2 -16.4 -.1 -14.8 C-.4 -11.5 1.2 -7.2 1.9 -2.5 Z" fill="${meta.petalOuter}" stroke="${pd}" stroke-width=".58" stroke-linejoin="round"/>` +
+          `<circle cx="2.5" cy="-17.1" r="1.15" fill="${pd}" opacity=".75"/>` +
+          `</g>`;
+      }
+      for (let k = 0; k < 5; k++) {
+        const a = k * 72;
+        sepals += `<path d="M0 -1.2 C-4.2 -4.2 -5.2 -10.8 0 -15.6 C5.2 -10.8 4.2 -4.2 0 -1.2 Z" transform="rotate(${a})" fill="${po}" stroke="${pd}" stroke-width=".62"/>` +
+          `<line x1="0" y1="-2.5" x2="0" y2="-13.6" transform="rotate(${a})" stroke="${pd}" stroke-width=".36" opacity=".42"/>`;
+        cup += `<path d="M0 -1.2 C-3.2 -2.4 -4.2 -6.8 -2.1 -9.2 C-.9 -10.4 .9 -10.4 2.1 -9.2 C4.2 -6.8 3.2 -2.4 0 -1.2 Z" transform="rotate(${a + 36})" fill="${pi}" stroke="${pd}" stroke-width=".54"/>`;
+      }
+      for (let k = 0; k < 14; k++) {
+        const a = k * (360 / 14);
+        const len = k % 2 === 0 ? 5.6 : 4.2;
+        stamens += `<line x1="0" y1="0" x2="0" y2="${-len}" transform="rotate(${a})" stroke="#e0a91c" stroke-width=".68"/>` +
+          `<circle cx="0" cy="${-(len + .4)}" r=".85" transform="rotate(${a})" fill="${c}"/>`;
+      }
+      body = `${spurs}${sepals}${cup}${stamens}<circle cx="0" cy="0" r="2.2" fill="#d99f18" stroke="#9e6d09" stroke-width=".4"/><circle cx="-.6" cy="-.6" r=".6" fill="#fff7d6" opacity=".85"/>`;
+    } else if (id === 'calla_lily') {
+      // 真實海芋／馬蹄蓮（Zantedeschia aethiopica）：單片潔白蠟質漏斗狀佛焰苞（先端優雅反捲）＋淡綠基部＋金黃肉穗花序
+      body =
+        // 佛焰苞背面展開弧面與反捲尖端
+        `<path d="M-2.2 12 C-2.6 6 -8.8 1.8 -10.6 -4.6 C-12 -9.8 -7.8 -14.2 -.8 -15.6 C5.2 -16.8 11.4 -18.8 14.6 -17.6 C16.4 -16.9 14.4 -14.2 11.6 -10.2 C8.8 -6 7.8 2.4 2.6 12 Z" fill="${pi}" stroke="${pd}" stroke-width=".8" stroke-linejoin="round"/>` +
+        // 佛焰苞內部柔和陰影凹陷層
+        `<path d="M-2 10 C-6.8 3.6 -8 -4.8 -2.8 -10.8 C1.6 -15.6 8.2 -16.2 12.6 -16.4 C9 -12.6 6.2 -7.8 4.4 -1.4 C3 4 1.2 8.2 -.6 10.6 Z" fill="#e6e0cc" opacity=".52"/>` +
+        // 基部微染青綠的過渡暈色
+        `<path d="M-2.2 12.2 C-3 9.2 -3.6 6 -3.8 3.8 C-1.4 5.2 1.8 5 3.6 3.6 C3.4 6.2 2.8 9.2 2.4 12.2 Z" fill="#a8c98f" opacity=".62"/>` +
+        // 中央挺立溫潤金黃色肉穗花序（Spadix）
+        `<g transform="rotate(8)">` +
+          `<rect x="-1.65" y="-9.6" width="3.3" height="14.2" rx="1.65" fill="${ctr}" stroke="#bd8611" stroke-width=".58"/>` +
+          `<path d="M-.6 -8.2 V3.2" stroke="#fff6bf" stroke-width=".7" stroke-linecap="round" opacity=".7"/>` +
+          `<circle cx=".4" cy="-6.2" r=".42" fill="#b87609" opacity=".6"/><circle cx="-.5" cy="-3.2" r=".42" fill="#b87609" opacity=".6"/><circle cx=".5" cy="-.2" r=".42" fill="#b87609" opacity=".6"/><circle cx="-.3" cy="2.2" r=".42" fill="#b87609" opacity=".6"/>` +
+        `</g>` +
+        // 佛焰苞前緣包覆捲瓣（營造立體中空漏斗感）
+        `<path d="M-2.4 12 C-3 6.2 -9.4 1.4 -10.8 -4.4 C-9.4 -1.6 -5.2 .2 -1 1.6 C3 3 5.2 1.4 6.4 -1.2 C5.8 3.2 4.4 7.6 2.2 12 C.8 12.6 -1 12.6 -2.4 12 Z" fill="${po}" stroke="${pd}" stroke-width=".76" stroke-linejoin="round"/>` +
+        `<path d="M-7.8 -1.8 C-5.8 -6 -2 -9.4 2.4 -11.4" stroke="#ffffff" stroke-width=".6" opacity=".65" fill="none"/>`;
     } else if (id === 'tulip') {
       // 真實鬱金香（Tulipa gesneriana）：六瓣立體重疊高腳杯花冠＋溫潤光澤脈紋＋金黃花蕊
       body = `${calyx}` +
@@ -1852,6 +2034,26 @@
           { parent: 1, t: .72, dx: 6, dy: 9, bendX: 5, bendY: 3, bloomOrder: 3, bloomScale: .98, r: -10 },
           { parent: 1, t: .52, dx: 8, dy: 11, bendX: 6, bendY: 4, bloomOrder: 6, bloomScale: .9, r: -14 },
           { parent: 2, t: .68, dx: -5, dy: 9, bendX: -4, bendY: 3, bloomOrder: 7, bloomScale: .88, r: 8 }
+        ]
+      };
+    }
+
+    if (id === 'calla_lily') {
+      // 海芋（馬蹄蓮）：挺拔直立的粗莖托起潔白佛焰苞，基部抽出油亮箭形大葉
+      return {
+        leafStyle: 'sagittate',
+        trunk: { x1: 158, y1: 114, cx: 156, cy: 68, x2: 162, y2: 28, w1: 4.0, w2: 1.5, bloomOrder: 0, bloomScale: 1.24, leaves: [] },
+        subs: [
+          { minDay: 1, attachT: .05, dx: -38, dy: -66, bendX: -20, bendY: -34, w1: 2.8, w2: 1.0, bloomOrder: -1, bloomScale: 0,
+            leaves: [{ minDay: 1, t: .96, ang: -24, s: 1.05 }] },
+          { minDay: 2, attachT: .05, dx: 40, dy: -60, bendX: 22, bendY: -30, w1: 2.8, w2: 1.0, bloomOrder: -1, bloomScale: 0,
+            leaves: [{ minDay: 2, t: .96, ang: 28, s: 1.0 }] },
+          { minDay: 3, attachT: .06, dx: -26, dy: -74, bendX: -12, bendY: -40, w1: 3.1, w2: 1.2, bloomOrder: 1, bloomScale: 1.06, leaves: [] },
+          { minDay: 5, attachT: .06, dx: 28, dy: -72, bendX: 14, bendY: -38, w1: 3.0, w2: 1.2, bloomOrder: 2, bloomScale: 1.02, leaves: [] }
+        ],
+        pedicels: [
+          { parent: 1, t: .08, dx: -24, dy: -46, bendX: -14, bendY: -22, bloomOrder: 3, bloomScale: .9, r: -14 },
+          { parent: 2, t: .08, dx: 22, dy: -44, bendX: 12, bendY: -20, bloomOrder: 4, bloomScale: .88, r: 12 }
         ]
       };
     }
@@ -1958,11 +2160,12 @@
       };
     }
 
-    // 其餘花卉依真實植物葉型對應（圓葉／羽狀複葉／披針細葉／鋸齒葉／卵圓葉）
+    // 其餘花卉依真實植物葉型對應（圓葉／羽狀複葉／披針細葉／鋸齒葉／三出圓裂複葉／卵圓葉）
     const leafStyle = (id === 'eucalyptus' || id === 'lotus') ? 'coin'
       : (id === 'chamomile' || id === 'cosmos' || id === 'mimosa' || id === 'marigold' || id === 'poppy') ? 'fern'
         : (id === 'olive' || id === 'mothers_day' || id === 'new_year') ? 'narrow'
-          : (id === 'camellia' || id === 'valentine' || id === 'mid_autumn' || id === 'hydrangea' || id === 'peony' || id === 'hibiscus') ? 'serrated' : 'ovate';
+          : (id === 'columbine') ? 'biternate'
+            : (id === 'camellia' || id === 'valentine' || id === 'mid_autumn' || id === 'hydrangea' || id === 'peony' || id === 'hibiscus') ? 'serrated' : 'ovate';
 
     return {
       leafStyle,
@@ -2034,7 +2237,7 @@
     const wrapGrow = (cls, ox, oy, delaySec, content) => `<g class="grow-emerge ${cls}" style="transform-origin:${ox.toFixed(1)}px ${oy.toFixed(1)}px;--grow-d:${delaySec.toFixed(2)}s">${content}</g>`;
 
     const renderBloomAt = (order, x, y, baseScale, rot = 0) => {
-      if (order >= budLimit) return '';
+      if (order < 0 || order >= budLimit) return '';
       const delay = (0.06 + order * 0.08).toFixed(2);
       const dir = order % 2 === 0 ? -1 : 1;
       if (order < openCount) {
@@ -2257,10 +2460,13 @@
     return `<svg class="journal-botanical-svg species-${meta.id} stage-${stage} day-${step} fx-${effect} ${watered ? 'state-watered' : 'state-unwatered'}${isFullBloomDeco ? ' state-fullbloom' : ''}" viewBox="0 0 220 120" fill="none" aria-hidden="true">${defs}${halo}${fullBloomBack}<ellipse cx="158" cy="114.5" rx="${step === 0 ? 18 : 34}" ry="3.2" fill="${meta.stemDark}" opacity="${watered ? '.16' : '.10'}"/><g class="botanical-plant-body"${posture}>${plantTreeHtml}</g>${accents}${fullBloomFront}${wateredOverlay}</svg>`;
   }
 
-  // 圖鑑專用寫實花朵標本特寫 SVG
+  // 圖鑑專用寫實花朵標本特寫 SVG（快取避免重複組裝）
+  const _portraitSvgCache = new Map();
   function renderFlowerPortraitSvg(idOrEntry) {
     const id = typeof idOrEntry === 'string' ? idOrEntry : (idOrEntry?.id || idOrEntry?.name);
     const meta = getSpeciesMeta(id);
+    const cacheKey = `${meta.id}|${String(id || '')}`;
+    if (_portraitSvgCache.has(cacheKey)) return _portraitSvgCache.get(cacheKey);
     const uid = `p_${meta.id}_${Math.abs([...String(id || '')].reduce((a, ch) => ((a << 5) - a + ch.charCodeAt(0)) | 0, 7))}`;
     const defs = buildSpeciesDefs(meta, uid, true, 'full_bloom');
     const tree = getSpeciesTree(meta);
@@ -2273,12 +2479,14 @@
     const fs = meta.flowerStyle || meta.id;
     const scale = (fs === 'lavender' || fs === 'wisteria') ? 1.44 : (fs === 'lily_valley' || fs === 'bellflower') ? 1.66 : 1.56;
     const cy = (fs === 'lavender' || fs === 'wisteria') ? 37 : 35;
-    return `<svg class="botanical-portrait-svg" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+    const svg = `<svg class="botanical-portrait-svg" viewBox="0 0 80 80" fill="none" aria-hidden="true">
       ${defs}
       <circle cx="40" cy="40" r="35" fill="url(#${uid}_halo)" stroke="${meta.bloomColor}" stroke-opacity=".28" stroke-width="1"/>
       ${leaves}
       ${drawRealisticFlower(meta, uid, 40, cy, scale, 0, 1)}
     </svg>`;
+    _portraitSvgCache.set(cacheKey, svg);
+    return svg;
   }
 
   function nextWateringReminderDate(config, state, nowDate) {
@@ -2436,8 +2644,11 @@
     return { state, visitor: { ...visitor }, firstTime, bonusApplied, message };
   }
 
+  const _visitorSvgCache = new Map();
   function renderVisitorSvg(visitorId, opts = {}) {
     const silhouette = !!opts.silhouette;
+    const cacheKey = `${visitorId}|${silhouette ? 1 : 0}`;
+    if (_visitorSvgCache.has(cacheKey)) return _visitorSvgCache.get(cacheKey);
     const cls = `botanical-visitor-svg visitor-${visitorId}${silhouette ? ' is-silhouette' : ''}`;
     let inner = '';
     if (visitorId === 'honeybee') {
@@ -2515,6 +2726,105 @@
         <ellipse cx="24" cy="23.5" rx="2.1" ry="6.2" fill="#f5f1e6" stroke="#8c7f6a" stroke-width=".7"/>
         <path d="M22.8 17.5 Q19.5 13 17.5 13.5 M25.2 17.5 Q28.5 13 30.5 13.5" stroke="#c99f47" stroke-width="1.2" stroke-linecap="round" fill="none"/>
       </g>`;
+    } else if (visitorId === 'formosan_magpie') {
+      inner = `<g>
+        <path d="M33 27 L45 36 L42 39 L30 30 Z" fill="#2e5fa8" stroke="#182f57" stroke-width=".8"/>
+        <circle cx="43.5" cy="37.5" r="1.4" fill="#f7f9fc"/>
+        <path d="M13 27 C15 19 23 15 31 18 C36 20 38 25 36 29 C32 33 20 33 13 27 Z" fill="#2c5ea8" stroke="#172d54" stroke-width=".9"/>
+        <path d="M12 24 C12 18 17 15 21 17 C20 22 17 25 13 26 Z" fill="#1e2430"/>
+        <circle cx="17" cy="20.5" r="1.8" fill="#f5c93d"/><circle cx="17" cy="20.5" r=".95" fill="#1c1f24"/>
+        <path d="M12.5 21.5 L7.5 23 L13 24.8 Z" fill="#d94e3f" stroke="#70231b" stroke-width=".75"/>
+        <path d="M22 32.5 V37 M26 32.5 V37" stroke="#c94b3c" stroke-width="1.2" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'mikado_pheasant') {
+      inner = `<g>
+        <path d="M34 27 L45 34 L43 37 L31 30 Z" fill="#232c45" stroke="#111624" stroke-width=".8"/>
+        <path d="M36 29 L38 30 M39 31 L41 32 M42 33 L44 34" stroke="#f0f2f7" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M14 29 C14 20 22 15 31 18 C36 20 38 26 35 31 C30 35 18 35 14 29 Z" fill="#243154" stroke="#10172b" stroke-width=".95"/>
+        <circle cx="18" cy="20.5" r="3" fill="#c93b32"/>
+        <circle cx="17.5" cy="20.5" r="1.4" fill="#1a1c21"/>
+        <path d="M13 21.5 L8.5 23 L13.5 24.5 Z" fill="#c9b896" stroke="#665a42" stroke-width=".7"/>
+        <path d="M22 34 V38.5 M27 34 V38.5" stroke="#5c5652" stroke-width="1.2" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'swinhoes_pheasant') {
+      inner = `<g>
+        <path d="M34 27 L44 33 L42 36 L31 30 Z" fill="#eef2f7" stroke="#8d99a8" stroke-width=".8"/>
+        <path d="M14 29 C14 20 22 15 31 18 C36 20 38 26 35 31 C30 35 18 35 14 29 Z" fill="#224c8a" stroke="#12274a" stroke-width=".95"/>
+        <path d="M20 20 C25 18 31 19 34 23 C29 24 23 23 20 20 Z" fill="#f4f6f9"/>
+        <circle cx="17.5" cy="20.5" r="3" fill="#d93e36"/>
+        <circle cx="17.2" cy="20.5" r="1.35" fill="#1c1e24"/>
+        <path d="M13 21.5 L8.5 23 L13.5 24.5 Z" fill="#d4c7a8" stroke="#6e634b" stroke-width=".7"/>
+        <path d="M22 34 V38.5 M27 34 V38.5" stroke="#d93e36" stroke-width="1.2" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'taiwan_barbet') {
+      inner = `<g>
+        <path d="M13 28 C14 20 22 15 30 18 C36 20 39 26 37 31 C33 35 20 35 13 28 Z" fill="#4f9c57" stroke="#234d27" stroke-width=".95"/>
+        <path d="M12 24 C12 18 18 15 22 18 C21 23 18 26 13 27 Z" fill="#3a7ca5"/>
+        <circle cx="17.5" cy="22.5" r="2.2" fill="#e04f3e"/>
+        <path d="M13.5 18 Q17 15 20 17" stroke="#f2c938" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <circle cx="17.8" cy="20.2" r="1.4" fill="#1c1f1a"/>
+        <path d="M12.5 22 L7.5 23.2 L13 25 Z" fill="#2e312c" stroke="#181a17" stroke-width=".7"/>
+        <path d="M23 33.5 V38 M27 33.5 V38" stroke="#5c4732" stroke-width="1.15" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'taiwan_yuhina') {
+      inner = `<g>
+        <path d="M17 17 L20 10 L24 17 Z" fill="#8f6b47" stroke="#4a3420" stroke-width=".85"/>
+        <path d="M13 28 C14 20 22 16 30 19 C36 21 38 26 36 31 C32 35 20 35 13 28 Z" fill="#9c7a56" stroke="#4d3a27" stroke-width=".95"/>
+        <path d="M16 28 C20 33 29 33 33 29 C28 27 21 27 16 28 Z" fill="#f5efe6"/>
+        <circle cx="18.2" cy="21" r="1.5" fill="#1c1915"/>
+        <path d="M13 22 L8.5 23.2 L13.4 24.8 Z" fill="#52463a" stroke="#2e2720" stroke-width=".7"/>
+        <path d="M23 33.5 V38 M27 33.5 V38" stroke="#6b5139" stroke-width="1.1" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'flamecrest') {
+      inner = `<g>
+        <path d="M16 17 Q19 11 22.5 16.5 Z" fill="#f26b29" stroke="#94330c" stroke-width=".75"/>
+        <path d="M14 28 C15 21 22 17 29 19 C35 21 37 26 35 30 C31 34 20 34 14 28 Z" fill="#7c9652" stroke="#394a20" stroke-width=".9"/>
+        <path d="M17 28 C20 32 28 32 31 29 C27 27 21 27 17 28 Z" fill="#f2edd8"/>
+        <circle cx="18.5" cy="21.5" r="2.2" fill="#ffffff"/>
+        <circle cx="18.5" cy="21.5" r="1.25" fill="#1b1f18"/>
+        <path d="M13.8 22.2 L9.5 23.2 L14.2 24.5 Z" fill="#3a362f"/>
+        <path d="M23 32.5 V37 M26.5 32.5 V37" stroke="#594735" stroke-width="1.05" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'taiwan_sika') {
+      inner = `<g>
+        <path d="M18 17 L15 11 M16 13 L18.5 12 M26 17 L29 11 M28 13 L25.5 12" stroke="#78583c" stroke-width="1.2" stroke-linecap="round"/>
+        <ellipse cx="26" cy="29" rx="10.5" ry="7.2" fill="#c99055" stroke="#6e4823" stroke-width=".95"/>
+        <circle cx="24" cy="26.5" r="1.4" fill="#fff5e4"/><circle cx="29" cy="27" r="1.5" fill="#fff5e4"/><circle cx="27" cy="30.5" r="1.3" fill="#fff5e4"/><circle cx="32" cy="29.5" r="1.2" fill="#fff5e4"/>
+        <circle cx="17.5" cy="22.5" r="5.2" fill="#c99055" stroke="#6e4823" stroke-width=".95"/>
+        <circle cx="15.8" cy="21.8" r="1.3" fill="#1f1914"/><circle cx="12.8" cy="23.5" r="1.2" fill="#3b2619"/>
+        <path d="M20 35.5 V40 M30 35.5 V40" stroke="#6e4823" stroke-width="1.4" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'taiwan_bear') {
+      inner = `<g>
+        <circle cx="17" cy="14" r="3.4" fill="#292a2e"/><circle cx="31" cy="14" r="3.4" fill="#292a2e"/>
+        <ellipse cx="24" cy="29" rx="11" ry="9.5" fill="#292a2e" stroke="#141517" stroke-width=".95"/>
+        <path d="M19 25.5 L24 31 L29 25.5" stroke="#f7f5ef" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="24" cy="19.5" r="8.2" fill="#292a2e" stroke="#141517" stroke-width=".9"/>
+        <ellipse cx="24" cy="21.5" rx="3.4" ry="2.5" fill="#d9cbb8"/>
+        <circle cx="24" cy="20.6" r="1.25" fill="#1c1d21"/>
+        <circle cx="20.6" cy="18.2" r="1.2" fill="#ffffff"/><circle cx="27.4" cy="18.2" r="1.2" fill="#ffffff"/>
+        <circle cx="20.6" cy="18.2" r=".7" fill="#1c1d21"/><circle cx="27.4" cy="18.2" r=".7" fill="#1c1d21"/>
+      </g>`;
+    } else if (visitorId === 'formosan_serow') {
+      inner = `<g>
+        <path d="M20 15 Q19 9 16 11 M28 15 Q29 9 32 11" stroke="#3b3530" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+        <ellipse cx="26" cy="29" rx="10" ry="7.2" fill="#6b5e54" stroke="#362e29" stroke-width=".95"/>
+        <circle cx="18" cy="21.5" r="5.5" fill="#6b5e54" stroke="#362e29" stroke-width=".95"/>
+        <path d="M16 25 Q18 28 21 26" stroke="#d9cfc4" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <circle cx="16.2" cy="20.8" r="1.3" fill="#1c1916"/><circle cx="13.2" cy="22.8" r="1.15" fill="#26221e"/>
+        <path d="M20 35.5 V40 M30 35.5 V40" stroke="#362e29" stroke-width="1.4" stroke-linecap="round"/>
+      </g>`;
+    } else if (visitorId === 'swallowtail_tw') {
+      inner = `<g>
+        <path d="M24 22 C13 10 4 13 7 23 C10 28 18 27 24 24 Z" fill="#2c2629" stroke="#141112" stroke-width=".9"/>
+        <path d="M24 22 C35 10 44 13 41 23 C38 28 30 27 24 24 Z" fill="#2c2629" stroke="#141112" stroke-width=".9"/>
+        <path d="M24 24 C14 26 9 34 13 40 C16 42 20 39 20 34 C22 31 23 28 24 26 Z" fill="#2c2629" stroke="#141112" stroke-width=".85"/>
+        <path d="M24 24 C34 26 39 34 35 40 C32 42 28 39 28 34 C26 31 25 28 24 26 Z" fill="#2c2629" stroke="#141112" stroke-width=".85"/>
+        <circle cx="14.5" cy="19" r="2.2" fill="#f7f5f0"/><circle cx="33.5" cy="19" r="2.2" fill="#f7f5f0"/>
+        <circle cx="14" cy="34" r="2" fill="#e04f47"/><circle cx="34" cy="34" r="2" fill="#e04f47"/>
+        <ellipse cx="24" cy="24.5" rx="1.7" ry="6.8" fill="#1e1b1d"/>
+        <path d="M23.2 18 Q20 12 17.5 12.5 M24.8 18 Q28 12 30.5 12.5" stroke="#1e1b1d" stroke-width=".95" stroke-linecap="round" fill="none"/>
+      </g>`;
     } else {
       // golden_finch
       inner = `<g>
@@ -2527,7 +2837,9 @@
         <path d="M23 33.5 V38 M27 33.5 V38" stroke="#784d0c" stroke-width="1.1" stroke-linecap="round"/>
       </g>`;
     }
-    return `<svg class="${cls}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${inner}</svg>`;
+    const svg = `<svg class="${cls}" viewBox="0 0 48 48" fill="none" aria-hidden="true">${inner}</svg>`;
+    _visitorSvgCache.set(cacheKey, svg);
+    return svg;
   }
 
   // ========================================================================
@@ -2535,6 +2847,76 @@
   // ========================================================================
   const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
   // 台灣傳統公廟「六十甲子籤」完整 60 首（第 1 籤甲子～第 60 籤癸亥，涵蓋大吉／上吉／中吉／吉／小吉／中平／末吉／小凶／凶／大凶）
+  // 60 首專屬專業解籤資料（五行屬性、典故、詩題、聖意白話解曰、6 大傳統面向 [凡事,求財,功名,婚姻,家運,出外]、專屬宜忌）
+  // 每個面向皆為 "結論標籤|精煉解說(8-11字)"，兼顧專業度與 Galaxy S25 FE 雙欄排版不掉字
+  const FORTUNE_RANK_MAP = {
+    '大吉': '上上籤', '上吉': '上吉籤', '中吉': '中吉籤', '吉': '吉慶籤',
+    '小吉': '小吉籤', '中平': '中平籤', '末吉': '末吉籤', '小凶': '小凶籤',
+    '凶': '下下籤', '大凶': '警示籤'
+  };
+  const FORTUNE_PRO_DETAILS = {
+    1:  { element: '屬金利秋', allusion: '包公請雷驚仁宗', headline: '雲散日升，正道通達', interp: '如旭日東昇、濃霧盡散，過去卡住的阻礙與猜疑已近尾聲。此籤象徵「正氣感召、撥雲見日」，只要行事坦蕩、依循原則推進，眼前計畫皆可步上正軌，無須再回頭顧慮。', a: ['大吉昌|阻礙初解，順勢圓滿','先大後小|前期佳，後續宜守成','望後有成|利考評，努力被看見','允成|心意明朗，坦誠溝通','平安大吉|門庭清吉，空間舒展','平安順遂|宜往西方明亮處行'], dos: ['推進拖延已久的決策與結案','以公開透明的方式溝通共識'], avoids: ['反覆猶豫錯失眼前好時機','得利後鬆懈或過度擴張預算'] },
+    2:  { element: '屬木利春', allusion: '趙子龍救阿斗', headline: '百花含苞，春信將臨', interp: '萬象正處於蓄勢待發的轉折點，如同花苞將綻未綻。此刻最忌搶快或心急催促，只要維持穩定步調並留意身邊貴人提點，時機一到自然灑脫清吉。', a: ['先難後易|醞釀期長，後段開朗','漸有起色|小利穩進，莫追高價','勤則有功|累積底蘊，靜待榜音','和合可期|細水長流，不宜逼近','漸入佳境|家和生氣，宜多關懷','利往東方|春季出發最為順利'], dos: ['按部就班完成前置準備作業','把握早春般的新人脈與提案'], avoids: ['見花未開就半途而廢放棄','急於求成而跳過關鍵確認'] },
+    3:  { element: '屬金利秋', allusion: '崔文德胡鳳嬌合婚', headline: '定心守福，終得明珠', interp: '天註福祿自有厚底，但最怕心神浮躁、患得患失。只要穩住本心與日常節奏，不隨外界風聲搖擺，屬於你的好消息與貴人緣自會重疊而來。', a: ['吉慶重重|穩扎穩打，福氣自至','平穩有餘|正財順遂，忌投機心','時來顯達|專注本業，口碑自成','佳偶天成|彼此珍惜，和合圓滿','安康富足|一家和樂，無須多憂','平平安安|依原定路線皆無礙'], dos: ['維持穩定儲蓄與長期複利計畫','與家人或伴侶確認共同目標'], avoids: ['耳根子軟被他人誇大承諾帶偏','心浮氣躁頻繁更換既定方向'] },
+    4:  { element: '屬水利冬', allusion: '盧龍王次女招親', headline: '風恬浪靜，明月行舟', interp: '局面平穩如中秋明月、湖面無波，是非常適合整理思路與穩步前行的時期。不必過度預支焦慮，把手邊事務照順序完成，自然福祿慶門。', a: ['平順無礙|少生疑慮，穩步即吉','穩中求進|宜守正財，細水長流','循序漸進|基礎穩固，後勢看好','圓滿和順|氣氛融洽，宜約會談心','門庭安寧|居家氣氛和煦安詳','舟行平順|行程從容，宜搭水路'], dos: ['檢視年度目標並做溫和微調','抽空與親友團聚聯繫情感'], avoids: ['庸人自擾預想最壞的情境','打破既有節奏貿然冒險投資'] },
+    5:  { element: '屬火利夏', allusion: '王剪戰袁達', headline: '慎守本流，逢凶有護', interp: '前路雖有暗流變數，但並非毫無保障，如同江邊有太白星護守。此時宜「急事緩辦、固守防線」，先處理眼前最迫切的風險，避免戰線拉太長。', a: ['謹慎防變|先求無過，再圖進取','守成保本|暫緩新投，防小破財','宜早準備|提前演練，免臨陣亂','暫緩定論|多留空間，防意見不合','留意門戶|多關照長輩身心作息','宜緩不宜急|提前確認交通細節'], dos: ['為進行中的專案預留緩衝時間','盤點緊急預備金與保險保障'], avoids: ['在資訊不全時搶先壓注承諾','忽視細節漏洞導致後續返工'] },
+    6:  { element: '屬木利春', allusion: '鳥精亂宋朝', headline: '風雨將起，先固內城', interp: '外在環境動盪如驟雨傾盆，難以完全憑一己之力扭轉。此籤提醒「暫避鋒芒、內斂守正」，與其強行推進難合之事，不如先把自身防線與健康顧牢。', a: ['阻礙較多|宜守不宜攻，緩行佳','謹防損耗|嚴控支出，避借貸往來','費心少成|暫作沉潛，蓄力再戰','難得和合|易生誤解，先冷靜沉澱','防微杜漸|多留意水電與家人健康','少去遠方|非必要暫緩跨區奔波'], dos: ['清理多餘開銷與不必要承諾','早睡補氣並把重要資料備份'], avoids: ['逆勢加碼或與人正面起衝突','忽略身體警訊仍硬撐加班'] },
+    7:  { element: '屬水利冬', allusion: '國公暗察白袍將', headline: '雲開月朗，去留分明', interp: '先前朦朧不清的選項已徹底明朗，如同撥雲見月。你無須再反覆猶豫進退，順著內心確認的方向坦然行動，和合清吉的結果正在前方等候。', a: ['清吉皆成|方向明確，果斷推進','順勢獲利|合作共贏，收益漸顯','明朗有望|適合主動爭取好位置','天作之合|真誠相待，關係升溫','和合安康|家人支持，氣氛融洽','一路順暢|出發前規劃妥當即吉'], dos: ['為猶豫許久的事情拍板定案','主動聯繫理念相合的合作夥伴'], avoids: ['明明條件成熟卻仍裹足不前','同時開啟太多目標分散精力'] },
+    8:  { element: '屬土利四季', allusion: '薛仁貴回家', headline: '禾稻結穗，歸家團圓', interp: '經過長時間的耕耘與耐心等待，成果已如田間飽滿的稻穗。此刻最珍貴的是懂得「收成與回饋」，把心力留給真正支持你的人與安穩的日常。', a: ['圓滿兩全|付出有報，彼此受益','豐收穩定|適合落袋為安存盈餘','實至名歸|過往表現獲穩定肯定','歡喜團圓|感情篤定，適談未來','闔家喜樂|家庭運勢極佳宜聚餐','利於歸返|返鄉探親皆主平安'], dos: ['整理已完成的成果並適時慰勞','安排一頓與家人朋友的溫馨餐敘'], avoids: ['貪心不知止忘記適時收手','只顧外部事務冷落身邊家人'] },
+    9:  { element: '屬火利夏', allusion: '龍虎相會', headline: '雙強相峙，觀勢勿捲', interp: '周遭局勢暗藏角力與拉扯，如同深山龍虎相隨。此時切忌替他人站隊或背後臆測是非，保持禮貌距離、專注本分，反而能全身而退。', a: ['宜靜旁觀|少捲紛爭，守己為上','保守為佳|避開合夥與人情帳','暫難突破|靜待風向，再做調整','易生猜疑|坦蕩相處，少聽閒言','宜求平和|勿因外務帶情緒回家','慎選同行|單純往返，少留夜色'], dos: ['在複雜人際中保持中性客觀','以書面紀錄保護自身權益'], avoids: ['插手他人恩怨或幫忙做保證人','在背後評論是非引發連帶誤會'] },
+    10: { element: '屬水利冬', allusion: '岳飛掠齊王', headline: '花實半枯，留力待新', interp: '眼前計畫恐怕事倍功半，若硬要照舊藍圖強推，容易徒耗氣力。不如趁早盤點損益、適時止損，把寶貴的時間與資金保留給下一輪更成熟的機會。', a: ['先盛後衰|及早檢視，避免空轉','防虛耗財|暫停非必要大額消費','難達預期|先調整方法與節奏','宜退一步|強求無益，給彼此空間','留意休養|作息易累，早點休息','不宜遠行|行程易延誤，宜留備案'], dos: ['定期斷捨離低效益的專案與習慣','檢視手中資源並保守控管風險'], avoids: ['明知方向不對卻因沉沒成本硬撐','在黃昏疲憊時做出重大決定'] },
+    11: { element: '屬水利冬', allusion: '韓文公過秦嶺', headline: '靈雞報曉，時至太平', interp: '黎明將至、寒意漸退，過去的困擾將在明確的時間節點後迎刃而解。保持誠信與耐心，照著既定規矩踏實推進，轉機自然隨光而來。', a: ['漸見分明|熬過前段，後勢開朗','穩步回升|先守後進，終有餘裕','蓄勢待發|配合時程，終獲青睞','冰釋前嫌|誠意溝通，關係回溫','趨向安穩|家事有序，漸無煩憂','平順可行|擇清晨出發最為清爽'], dos: ['建立清晰的階段性里程碑檢核','耐心回應誤解並以行動證明誠意'], avoids: ['在曙光出現前一夜自我放棄','用情緒化語氣回應暫時的延誤'] },
+    12: { element: '屬木利春', allusion: '智遠戰瓜精', headline: '江靜舟安，貴人相扶', interp: '原本起伏不定的波濤已逐漸平息，現在終於能安心前進。更難得的是身旁暗有貴人協助，懂得適時開口與接受善意，凶事自然化為太平。', a: ['化險為夷|漸入安寧，貴人相伴','由虧轉平|財務回穩，宜做規劃','得人提攜|虛心請教，收穫頗豐','漸得佳音|長輩或友人樂於撮合','安泰轉順|家運平復，心情鬆快','利於會友|拜訪重要對象皆順'], dos: ['感謝曾伸出援手的夥伴與貴人','主動向有經驗的前輩請教盲點'], avoids: ['獨自硬扛所有壓力不願求助','事情剛轉順就忘記謹慎細節'] },
+    13: { element: '屬水利冬', allusion: '三藏被紅孩兒燒', headline: '行舟高灘，靜守待潮', interp: '正逢凶星（羅睺、孛星）擋道，如同船隻擱淺於高灘。此籤提醒「莫憑蠻力硬衝」——越是費盡心機反而越容易卡死，宜先止損沉潛、適度尋求專業外援，靜待潮水再漲方能解圍。', a: ['宜靜守|時運未通，暫緩重大變更','易耗損|避開投機，嚴控大額支出','費工阻滯|難見速效，先補細節實力','緩定論|情緒易急，避免疲憊爭論','留心瑣事|多顧身心作息少管閑事','守舊地|非必要少遠行注意安全'], dos: ['向信任的前輩或專家借重協助','簡化行程、檢核帳務與細節'], avoids: ['憑一時氣憤硬碰硬或急於翻盤','在情報不明時簽署承諾或借貸'] },
+    14: { element: '屬土利四季', allusion: '桃園三結義', headline: '財勢漸明，寬心賞桂', interp: '金錢與成果的脈絡正慢慢浮現，猶如花開花謝終將結子。只要保持寬厚與穩定節奏，不急於一時論成敗，自然能迎來清朗圓滿的時刻。', a: ['漸入佳境|依序推進，終見成果','穩步進財|正財看俏，宜長期配置','循序有成|按部就班，不負所託','瓜熟蒂落|彼此默契漸增宜珍惜','清吉平順|家宅祥和，事無紛擾','安然順遂|宜與熟識夥伴同行'], dos: ['記錄每筆收入與支出建立財務清晰感','與重要對象分享誠懇的長期想法'], avoids: ['見短期起伏就頻繁更改財務規劃','用急躁語氣催促尚未成熟的合作'] },
+    15: { element: '屬水利冬', allusion: '渭水河太公釣魚', headline: '太公待時，厚積必遇', interp: '姜太公八十歲方遇文王，說明真正的好運從不怕晚，只怕沉不住氣。眼前緊事無須過度焦急，把自己的專業打磨到位，貴人與機遇自然循跡而來。', a: ['待時而動|莫急一時，靜候良機','晚成有餘|長線佈局勝過短線追逐','大器晚成|實力累積終會獲賞識','宜慢熱|相處久了更見真心誠意','守成為福|家業穩固，漸有轉機','宜緩再行|擇時出發收穫更豐'], dos: ['持續進修核心能力並整理作品集','保持規律作息讓身心處於最佳狀態'], avoids: ['與他人比進度而陷入焦慮急躁','倉促答應條件不佳的過渡方案'] },
+    16: { element: '屬木利春', allusion: '李世民遊地府', headline: '莫費心機，順理自安', interp: '越是算計過度、處處求全，反而容易感到身不由己。此籤勸人「放下執念與無謂焦慮」，回歸規矩與事實本質，遵守底線反能換來真正的自由。', a: ['宜減法|少鑽牛角尖，順其自然','防糾紛|帳目清白，免生口舌帳','重規範|按規矩辦事比走捷徑穩','莫強求|強扭不甜，給彼此餘裕','宜清靜|少聽是非，專注家內安寧','慎守法紀|交通與證件務必齊備'], dos: ['檢視契約與條款確保權責分明','放下無法掌控的外在結果專注當下'], avoids: ['企圖走偏門捷徑或鑽模糊地帶','反覆猜想他人未說出口的心思'] },
+    17: { element: '屬土利四季', allusion: '李斯上書諫逐客', headline: '戒除舊習，化怨為和', interp: '舊有的心結或習慣若不調整，容易讓同樣的煩惱一再重演。慶幸的是家中平安無大禍，只要願意多一分包容與謹慎，轉折交會處自能重歸和合。', a: ['宜改弦|放下舊怨，格局隨之開闊','防疏漏|留意帳期與舊帳結清','須謹慎|細節多複核一次最穩妥','宜釋懷|別翻舊帳，重新建立默契','平安無禍|多關心彼此，溫言相對','防小失誤|出發前再檢查隨身物品'], dos: ['主動整理並放下長期困擾的舊心結','用溫和具體的語言取代情緒性抱怨'], avoids: ['堅持舊方法卻期待出現不同結果','在爭論時翻出過往陳年舊帳'] },
+    18: { element: '屬木利春', allusion: '楊管醉玉郎', headline: '祿馬拱途，貴人提攜', interp: '運勢正有祿馬相拱的吉象，若能多與正直、專業的貴人交流，事情便能事半功倍、清晰分明。保持開放與謙遜，好合作會主動靠近。', a: ['得人相助|借力使力，進展順暢','利於合夥|正派合作可帶來增益','吉星照臨|面試提案皆易獲青睞','兩情相悅|友人牽線，互動自然','興旺和氣|家中喜訊漸至氣氛佳','利於拜訪|主動出擊洽談易成事'], dos: ['主動參與專業交流或請益資深前輩','大方展現自身的專業優勢與誠意'], avoids: ['封閉自己獨自埋頭苦幹不交流','忽略合作對象的人品與誠信紀錄'] },
+    19: { element: '屬火利夏', allusion: '紅孩兒截住路頭', headline: '安分守己，退步見月', interp: '心願過高、急於一步登天，反而容易錯過原本順遂的時機。此籤提醒「回歸初心與原本熟悉的路線」，把份內事做好，雲散之後月色自然明亮。', a: ['守舊為安|不貪高遠，穩健即福','知足常樂|守住現有收益勝過冒險','平實推進|踏實表現比空想更實在','宜誠懇|放下過度挑剔見對方優點','平淡是福|安穩日常便是最大保障','沿熟路行|依原計畫較少意外'], dos: ['檢視目標是否過於理想化並拆解步驟','專注把眼前最重要的一件事做到極致'], avoids: ['好高騖遠盲目比較或借勢擴張','因眼高手低忽略穩健的基礎機會'] },
+    20: { element: '屬金利秋', allusion: '孫悟空大鬧天宮', headline: '退一步守，免致雙傷', interp: '目前功名與計畫尚未得意，硬碰硬只會讓雙方都蒙受損失。聰明的選擇是暫時退居二線、收斂鋒芒，養精蓄銳並好好照顧身體，才是長遠之道。', a: ['宜退守|暫避風頭，減少無謂損耗','防破財|切忌賭性堅強或急於回本','阻礙重重|先養實力，不宜強出頭','防口角|兩敗俱傷，各退一步較安','宜靜養|留意情緒與身體疲勞','暫緩遠行|避開舟車勞頓與紛爭'], dos: ['主動降速減壓並補充足夠睡眠','把爭議事項留待情緒冷靜後再談'], avoids: ['為了爭一口氣做出衝動不可逆決定','疲憊煩躁時勉強處理高難度交涉'] },
+    21: { element: '屬金利秋', allusion: '朱壽昌尋母在長亭', headline: '紅日當空，貴人臨門', interp: '大難與陰霾皆遠離，正氣如紅日高照般光明磊落。這是極具保護力的大吉籤，無論身心或事業皆有貴人登門相助，保持善念便能暢行無阻。', a: ['大吉順遂|光明照耀，逢凶化吉','財源明朗|正財偏財皆有小確幸','耀眼出眾|表現亮眼，貴人賞識','美滿良緣|溫暖真誠，彼此護持','吉星高照|家中安泰，福氣盈門','一路平安|外出洽公旅遊皆順利'], dos: ['放心推進關鍵目標並廣結善緣','向一路支持你的人表達感謝'], avoids: ['過度疑神疑鬼錯失貴人善意','因順遂而輕忽應有的禮節與謙遜'] },
+    22: { element: '屬土利四季', allusion: '周文王為姜太公拖車', headline: '順勢自然，茅屋百亨', interp: '太公家業終在八十歲成就，只要心中踏實、不強求外在排場，即便在簡樸的環境裡也能百事亨通。放輕鬆照自己步調過日子，福氣自會降臨。', a: ['自然亨通|不強求反而水到渠成','平穩積累|量入為出，日漸豐盈','慢工細活|時間會證明你的價值','順其自然|放鬆相處更易看見真心','簡約安居|家和勝過一切外在浮華','輕裝出行|輕鬆行程收穫好心情'], dos: ['維持簡約清爽的生活與消費習慣','給自己一點留白時間沉澱靈感'], avoids: ['為了面子硬撐超出能力的開銷','因別人進度快就打亂自己節奏'] },
+    23: { element: '屬火利夏', allusion: '姜太公送飯為武吉掩卦', headline: '水闊魚遙，暫歇蓄力', interp: '手中雖有釣竿，但此時水勢闊茫、時機未合，再怎麼努力甩竿也難立即見收穫。不妨先收回急躁，檢視工具與方向，靜養生息以待魚水相逢之日。', a: ['時機未到|先整理條件再重新出發','收穫偏慢|避免投入流動性差標的','須再磨練|補足關鍵技能再來挑戰','緣分尚淺|不急下定論，保留彈性','平穩靜守|照料日常即可無大礙','暫不宜遠|行程安排簡短較妥當'], dos: ['重新檢視自身定位與方法是否有盲點','保養好身心與手邊常用工具'], avoids: ['對短期沒有回應的事反覆焦慮內耗','勉強推進條件明顯不成熟的新案'] },
+    24: { element: '屬木利春', allusion: '秦叔寶救李淵', headline: '月照四海，浮雲盡退', interp: '如同皓月升起、遮蔽視線的浮雲一掃而空。過去讓人擔憂的小狀況終究平安落幕，不僅前途清平安泰，更能保身家平安無虞。', a: ['安泰無憂|浮雲盡散，漸入坦途','財運明朗|帳務清爽，穩步累增','祿位漸顯|努力獲得應有的肯定','和諧順遂|誤解化解，心情開朗','禍患不侵|家人平安，氣氛和煦','暢通無阻|利於往光明開闊處行'], dos: ['收拾殘局並整理桌面與數位檔案','放心推進已準備妥當的計畫'], avoids: ['雲已散開卻仍沉溺在過去擔憂','對已經過去的小錯反覆自責'] },
+    25: { element: '屬水利冬', allusion: '胡鳳嬌觀音寺行香', headline: '定心勿勞，過關自明', interp: '前途的答案不是靠不斷焦慮或四處問人就能加快的。越是心勞越容易亂了方寸，只要把今天該做的事穩穩做好，過了這個時間點自然水落石出。', a: ['莫急心勞|靜待時間給出清晰答案','守成無礙|暫不適合大動作換倉','按表推進|照既定計畫走最不吃虧','急則易亂|維持舒適距離靜觀其變','平心以對|少把焦慮帶進家中','依原定行|避免臨時大幅改行程'], dos: ['設定明確的停止擔憂時間並轉移重心','專注完成手邊可立刻掌控的小任務'], avoids: ['反覆向不同人打聽而越聽越混亂','因急於求答案而倉促做出妥協'] },
+    26: { element: '屬木利春', allusion: '范丹洗浴遇賢妻', headline: '牡丹初綻，及時折取', interp: '眼前出現宛如群芳第一枝的好機會，千萬別因過度謙讓或猶豫而錯過。只要確認心意與價值相符，此時正是萬事逢春、大方前行的絕佳時刻。', a: ['及時把握|良機已現，果斷出手','收穫可期|看好方向宜適度佈局','表現亮眼|主動報名競逐易出線','真心相知|勇敢表達心意有回應','喜氣洋洋|家中添好消息氣氛佳','宜積極行|把握當下黃金窗口期'], dos: ['主動争取你心儀已久的好機會','大方說出你的真實想法與期待'], avoids: ['明明心動卻因怕失敗遲遲不行動','錯過最佳時機後才回頭懊惱'] },
+    27: { element: '屬金利秋', allusion: '胡完救文氏母女', headline: '寬心自在，門庭清吉', interp: '無須再為外在紛擾過度擔憂，這是一支帶來鬆弛感與安心感的籤。保持自由自在的節奏，照顧好眼前的生活與門庭，財寶與好運自然隨之而來。', a: ['平安順遂|凡事無傷，寬心以待','自然吉利|不貪不躁反而有驚喜','穩中見喜|照自己強項發揮最穩','輕鬆自在|做回真實自己更吸引人','清吉無憂|居家生活舒心自在','怡然自得|適合安排輕旅行放鬆'], dos: ['安排一段不趕時間的休息或散步','用自在平和的心態面對今日安排'], avoids: ['無故給自己套上過重的完美主義','受他人焦慮感染而打亂好心情'] },
+    28: { element: '屬水利冬', allusion: '李存孝打虎', headline: '暫斂鋒芒，因地制宜', interp: '眼下環境對你較不佔優勢，正如猛虎離了山林。此時最忌意氣用事或固執硬拼，懂得暫時收斂鋒芒、保持柔軟彈性，換個角度反能處處相宜。', a: ['低調守成|避開無謂正面競爭','謹慎避險|嚴控槓桿與非必要支出','宜避其鋒|先累積籌碼再談表現','少爭對錯|柔和溝通勝過強硬說理','宜求安穩|避免因外務遷怒家人','慎防意外|留意陌生環境與動線'], dos: ['在強勢場合保持謙遜與靈活應變','提前準備備案以因應環境變化'], avoids: ['逞一時之勇挑戰明顯不公平局勢','因面子問題拒絕合理的退讓空間'] },
+    29: { element: '屬木利春', allusion: '古城會關公斬蔡陽', headline: '枯木逢春，守退待榮', interp: '你的轉機其實已經悄悄萌芽，只是暫時還藏在暗處尚未顯露。再給風霜一點時間退去，耐心守護目前的成果，屬於你的乾坤終將重新展開。', a: ['暗藏轉機|堅持到底，迎來回暖','漸復生機|先守後攻，回升可期','厚積薄發|過往努力即將開花','破鏡可圓|給彼此時間消化修復','由陰轉晴|家運漸開，無須灰心','待暖再行|氣候轉佳後更順利'], dos: ['維持先前積累的好習慣靜待複利','對正在進行的努力多一分信心'], avoids: ['在春天到來前夕覺得無望而放棄','因一時冷清就懷疑自己的方向'] },
+    30: { element: '屬土利四季', allusion: '豬哥過柿山', headline: '中和為度，過猶不及', interp: '凡事走到「剛剛好」的位置最美，若還想強求再高一層，反而可能帶來額外的重複辛勞。保持彈性與適度知足，必要時調整角度便能省下不少力氣。', a: ['適可而止|過猶不及，重勞須防','見好就收|穩住獲利勿過度貪高','宜換角度|固守單法易感費力','平和相處|少點挑剔，多點體諒','維持平衡|家務與工作妥善分配','留意變數|備妥備案防止反覆折騰'], dos: ['為進行中的工作設定合理的停損與上限','重新檢視流程刪減重複耗力的環節'], avoids: ['事情已夠好卻硬要折騰追求滿分','不願隨著情況變化微調策略'] },
+    31: { element: '屬木利春', allusion: '董永皇都市仙女送孩兒', headline: '綠柳蒼蒼，花果豐實', interp: '萬象更新、生機勃勃，正值最適合放手一搏、施展抱負的黃金時期。只要用心灌溉，此去不僅花果結實無殘謝，更能為自己與家人迎來豐厚福祿。', a: ['大吉豐收|時節正當，放膽去闖','財運亨通|投入回報佳，成果飽滿','大展身手|利於晉升、創業與發表','美滿結實|感情穩定，可談長遠','福祿慶門|家中充滿活力與喜氣','利於開拓|外出拓展人脈與視野'], dos: ['將醞釀已久的好點子付諸實際行動','大方投入能創造長期價值的領域'], avoids: ['在最佳黃金期卻過度保守觀望','忘記感謝並分享果實給同行夥伴'] },
+    32: { element: '屬火利夏', allusion: '劉備入東吳進贅', headline: '黃金化鐵，謹防虛局', interp: '眼前看似誘人的機會恐怕暗藏風險，若盲目投入可能令好事變質。此籤警示「莫被表象迷惑、遠離無謂紛擾」，守住既有平安與休息最為上策。', a: ['防範突變|表象華麗，須查清真相','嚴防虧損|避開高報酬誘惑與詐騙','易生波折|低調應對，避開是非局','防第三者|或外來干擾，宜坦誠護持','防起口角|門前是非多，靜心處理','謹慎慢行|留意周邊突發狀況'], dos: ['對所有高誘惑條件進行雙重事實查核','提早結束無謂社交回家好好休息'], avoids: ['憑一時衝動或他人口頭保證就簽約','被激將法牽著走捲入是非對抗'] },
+    33: { element: '屬金利秋', allusion: '銅銀買紙靴', headline: '把舵行舟，魚水將逢', interp: '在寬闊的水面上航行，幸好掌舵穩當並未遭遇大風波。只要持續用心經營自身基本盤、保持善念，不久之後便能迎來默契十足的好搭檔與好機會。', a: ['穩步順行|掌好方向，終能達陣','漸有收益|持續耕耘，水到渠成','得遇伯樂|表現穩定，漸受重視','魚水相逢|默契佳，宜深化關係','家宅穩固|用心維繫，愈顯和樂','航程平順|按部就班即無大礙'], dos: ['持續優化手邊已上軌道的系統與習慣','以真誠態度回應新出現的合作對象'], avoids: ['半途心猿意馬頻繁改變航向','只顧向前衝卻忘了照顧內部根本'] },
+    34: { element: '屬土利四季', allusion: '曹操話梅止渴', headline: '歷險將盡，蘭桂生輝', interp: '雖然這一路看起來曲折重重，但其實最危險的山頭已經快走完。切勿因眼前疲憊而貪小利或抄近路，只要細心守住本業，轉機一現便能由困轉龍。', a: ['苦盡甘來|歷險收尾，耐心待轉','守正勿貪|避開小利陷阱保本金','終見起色|基礎紮實，後勢轉強','磨合後明|度過考驗，更加珍惜','先苦後安|家務漸理出頭緒','注意路段|穩駕慢行勿搶快'], dos: ['複核手邊細節確保沒有遺漏錯誤','給自己適當鼓勵肯定一路的堅持'], avoids: ['因急於解套而貪圖來源不明的小利','在最後一哩路鬆懈大意'] },
+    35: { element: '屬水利冬', allusion: '吳漢殺妻為母救主', headline: '先理內政，漸出太平', interp: '外在的變怪難以靠算計提前預測，與其浪費心力猜測，不如先回頭整理內部與生活秩序。只要內心安穩、根基清楚，事情自會慢慢走向和合與太平。', a: ['宜緩理內|先穩住自身，再看外局','謹慎理財|先還舊債與整理帳目','宜作整理|適合複盤而非擴張','待解迷霧|給彼此冷靜溝通空間','修補關係|重視家人真實需求','少做變動|熟悉環境最為安心'], dos: ['整理生活環境、帳單與待辦優先序','減少不必要的資訊焦慮保持專注'], avoids: ['在內部尚未穩妥前強推冒險計畫','過度鑽牛角尖臆測未知變數'] },
+    36: { element: '屬金利秋', allusion: '薛仁貴救駕', headline: '福壽安康，放寬迎吉', interp: '福澤深厚如東海、安康穩固如泰山，無須再為過去的辛苦感嘆。這是一支讓人徹底放鬆的大吉籤，只要保持感恩與開闊心胸，自然逢大吉、得平安。', a: ['大吉安康|福氣深厚，諸事順心','財源穩固|正財充盈，有餘裕分享','吉慶顯耀|名聲與成果皆得肯定','美滿和順|相知相惜，安心相伴','福壽綿長|長輩健康，闔家歡喜','一路吉祥|行程平安，收穫滿滿'], dos: ['將餘裕轉化為對家人與健康的正向投資','帶著感恩的心享受當下的順遂'], avoids: ['福在眼前卻仍習慣性焦慮嘆氣','忽略身體保養以為好運永不耗損'] },
+    37: { element: '屬火利夏', allusion: '正德君戲李鳳姐', headline: '運逢得意，決意清吉', interp: '當下運勢明顯開朗、狀態頗佳，做什麼都容易產生正向回饋。既然方向清晰無難事，那就堅定決意往前走，保持清正初心便能全程清吉。', a: ['諸事有益|狀態極佳，乘勝前進','財運順暢|適合積極開拓正財','晉升有望|發揮專長，容易脫穎而出','互動熱絡|好感度高，適合拉近距離','家運興旺|氣氛明朗，皆大歡喜','暢行無阻|主動出門易遇好機會'], dos: ['把握高能量狀態攻克最關鍵的難題','以堅定果斷的態度推進合作案'], avoids: ['在狀態正好時把時間耗在瑣碎雜事','得意忘形忽略傾聽旁人提醒'] },
+    38: { element: '屬木利春', allusion: '劉備三顧茅廬', headline: '名在中央，靜候轉明', interp: '事情的輪廓其實已在成型中，無須再過度焦慮或急著下結論。再多觀察一天、等早晚變化明朗之後，你會自然看到讓自己得意的轉折點。', a: ['暫緩結論|再觀一陣，答案自現','平穩觀察|市場未明，宜小額試水','醞釀成形|持續表現，待主事拍板','保持彈性|彼此還在認識磨合階段','平平穩穩|少說急話，家內自安','依時而動|確認天候交通再出發'], dos: ['蒐集完整資訊再做關鍵決定','保持沉著穩定不隨短期噪音起舞'], avoids: ['在資訊尚未明朗時搶先下定論','反覆催促他人立刻給出最終答覆'] },
+    39: { element: '屬金利秋', allusion: '楊文廣被困柳州城', headline: '且退高樓，靜待貴扶', interp: '眼下若強求一條直達的捷徑，反而容易感到吃力。不如先退一步站在高處看清全局，保持寬心與耐心，自然會遇見能拉你一把的貴人相扶。', a: ['退守望局|換個視角，貴人自現','保守儲蓄|暫緩追高，保留彈性資金','借力前輩|虛心請益易獲關鍵提點','勿急進|退半步相處反而更舒服','安靜舒心|傍晚後氣氛漸佳','宜緩行|高處景明，放慢腳步佳'], dos: ['拉高視角盤點全局而非陷入單一細節','保留足夠耐心等待適合的協力對象'], avoids: ['一條路走到黑不肯停下來檢視地圖','情緒急躁時強迫事情立刻有結果'] },
+    40: { element: '屬水利冬', allusion: '三元會葛其人', headline: '平穩無損，百歲相隨', interp: '雖然不是大起大落的戲劇化轉折，但「平穩無損失」正是難得的福氣。少一點比較心、多一點對日常的珍惜，家庭與感情都能自在長久。', a: ['平穩無損|安守當下即是好日','守財安穩|收支平衡，適合定額積累','穩定發揮|守成有功，口碑平實','相濡以沫|彼此陪伴，長長久久','門戶光輝|家風和睦，少生爭端','平安往返|行程平實，順心無虞'], dos: ['欣賞並維護目前已經擁有的穩定成果','為重視的人安排一段單純的陪伴時間'], avoids: ['拿別人的高光時刻與自己的日常比較','為了追求刺激打破原本安穩的節奏'] },
+    41: { element: '屬土利四季', allusion: '王小姐為色事到禍審', headline: '好運到手，喜訊漸近', interp: '屬於你的機會與回響已經近在咫尺，幾乎是伸手可及。人緣與相處氛圍格外融洽，適合順著好情緒慶祝階段性成果，並迎接即將到來的佳音。', a: ['喜事臨門|機會到手，難得佳機','財氣漸旺|合作順暢，收穫喜悅','佳音在途|過往申請將獲好消息','緣分締結|感情升溫，適談進一步','歡聲盈門|家人間互動溫暖熱絡','順心愉快|外出易遇友善好緣'], dos: ['欣然接住送上門的合作或善意邀請','趁氛圍融洽推進重要溝通與約定'], avoids: ['過度謙遜推辭屬於自己的好機會','在喜悅之中忽略必要的細節確認'] },
+    42: { element: '屬金利秋', allusion: '姜太公遇文王', headline: '山水重重，守定莫改', interp: '前路雖是一重山又一重水，但若因嫌累就頻繁改換目標，反而永遠跨不過坎。認準一個正確的方向穩步走去，減少是非干擾，終能抵達安寧處。', a: ['宜有恆心|頻改方向反而徒勞','穩健經營|不隨消息頻繁買賣','苦盡甘來|咬緊牙關完成關鍵關卡','莫聽閒言|信任彼此，勿受外人搖擺','守靜為安|家內少論外界是非','行程略長|預留體力與充裕時間'], dos: ['將長遠目標拆成每天都能完成的步伐','遠離愛搬弄是非的圈子專注自身'], avoids: ['遇點困難就想打掉重練換跑道','對尚未證實的流言過度反應'] },
+    43: { element: '屬金利秋', allusion: '泗水亭長斬白蛇', headline: '莫急如飛，佳音月中', interp: '過去一整年你總是衝得飛快，這支籤溫柔地提醒你「放寬心、別再慌」。你的貴人與好消息已經在來的路上，給時間一點餘裕，音訊自然漸近。', a: ['佳音將至|耐心等待，必有回響','先慢後快|收益隨時間逐步到位','貴人遠來|提前備妥資料待通知','緣分醞釀|別急催答案，自然發展','平心等待|家中氣氛因放鬆而轉好','宜先聯繫|確認對方時程再出發'], dos: ['把急迫感轉化為從容的日常準備','保持通訊暢通留意近期傳來的訊息'], avoids: ['把事情塞得太滿讓自己喘不過氣','因為還沒收到回覆就急著否定自己'] },
+    44: { element: '屬水利冬', allusion: '洪益春留傘愛陳三', headline: '客到門庭，月明得運', interp: '新的人脈、合作或久未聯絡的親友正為你帶來新機會。雖然過程中偶有進退猶豫，但只要真心相待，很快便能像明月升起般看見好運。', a: ['人緣漸旺|互動生利，無須多疑','客財臨門|適合拓展人脈與舊客','借緣成事|善用交流打開新局面','佳期漸近|放下猶豫，主動表達善意','熱鬧和氣|適合邀請親友來作客','利於拜會|出門交流收穫好消息'], dos: ['主動聯絡久未互動卻投緣的親友夥伴','保持熱情與誠懇接待新出現的機會'], avoids: ['因為過去的小猶豫對善意過度防備','閉門造車錯失靠交流打開的轉機'] },
+    45: { element: '屬火利夏', allusion: '孔夫子過番逢小兒', headline: '花開結果，去煩保清', interp: '努力已經結出成果，眼下無須再陷入不必要的煩惱。人際間難免有不同性格的人交會，只要守住自身正氣與界線、練習減法生活，便能萬事清吉。', a: ['成果已成|少些雜念，清吉自安','收成穩定|宜保本守成不宜躁進','實至名歸|專注專業，少捲入人事','互相體諒|尊重差異，相處更輕鬆','和睦平順|適度減少家中雜物紛擾','順其自然|保持平和心態皆平安'], dos: ['替生活與人際做減法，留下真正重要的','用平常心看待身邊不同立場的人'], avoids: ['因別人一句無心之言陷入內耗','為瑣碎雜務影響已到手的成果'] },
+    46: { element: '屬水利冬', allusion: '江中立遇永祿君', headline: '明月高照，團圓圓滿', interp: '猶如十五滿月高照天際，事業、名望與日常皆迎來圓滿輝煌。這是一支極具安定感的上吉籤，既有利於發揮才華，也適合與所愛之人共享榮光。', a: ['圓滿大吉|諸事安然，光彩自顯','財運豐厚|穩健增長，收支寬裕','功名得意|表現獲高度肯定與信任','團圓美滿|感情成熟，宜談定大事','闔家安康|家庭喜樂，氣氛圓融','順遂光彩|外出洽談與旅行皆吉'], dos: ['與重要的人分享你的喜悅與成就','趁運勢明亮時完成重要里程碑'], avoids: ['光彩之下忘記低調與感恩','忽略長期維持關係的日常細節'] },
+    47: { element: '屬土利四季', allusion: '劉永作官蔭妻兒', headline: '心中有主，脫凶化吉', interp: '與其不斷向外尋找標準答案，不如相信自己內心早已累積的判斷力。過了眼前的磨合期，原本讓人擔憂的事情便會逐漸脫離低谷、化為吉祥。', a: ['先苦後甘|相信直覺，漸轉吉祥','逐步回穩|檢視漏洞後重返正軌','漸獲認可|堅持原則終見好結果','雲開見喜|說開誤會，彼此更靠近','漸趨安寧|煩心事將告一段落','宜先休息|養足精神再行出發'], dos: ['靜下來寫下自己真正重視的判斷標準','給辛苦已久的自己一份小慰勞'], avoids: ['過度依賴外界意見而失去主見','因短期卡關就全盤否定過往付出'] },
+    48: { element: '屬木利春', allusion: '陽世作事未和同', headline: '雲遮月朦，守己待通', interp: '當下周遭意見難以完全一致，視線如雲霧遮月般略顯朦朧。此時不宜硬著頭皮向前衝，把重心放回照顧好自己，平靜穩健地度過即是贏家。', a: ['暫緩推進|共識不足，先觀風向','保守控險|避免資金綁死或借貸','宜再醞釀|提案先蒐集回饋修正','難達共識|暫停爭論，留點緩衝','靜守平安|少聽閒言，顧好作息','慎防延誤|確認備案與交通資訊'], dos: ['在分歧中先保留共識點避免全面攤牌','照顧好飲食睡眠讓情緒維持穩定'], avoids: ['在迷霧中憑感覺強行做出大決定','被他人的負面流言牽動情緒'] },
+    49: { element: '屬火利夏', allusion: '佛印琴娘', headline: '莫信浮言，退後明察', interp: '周遭議論紛雜、真假難辨，此刻切忌聽信傳言而衝動行動。如同風雲未動、蛟龍伏藏，先冷靜退一步靜觀其變，關鍵的真相自然會從暗處浮現。', a: ['事緩則圓|忌信浮言，冷靜以待','防被誤導|嚴查消息來源再決定','宜低調守|少說多看，避免失言','防挑撥言|有疑直接與本人確認','清靜為貴|少將外界口舌帶回家','謹慎出行|勿隨意變更既定路線'], dos: ['所有傳言皆向當事人或一手資料求證','遇見爭執先深呼吸留出三秒緩衝'], avoids: ['聽信片面之詞就急著表態或爭吵','在資訊混亂時頻繁調整既定計畫'] },
+    50: { element: '屬木利春', allusion: '三寶太監下西洋', headline: '鐵鍊成金，誠心有音', interp: '只要保持赤誠、不改初衷，看似平凡甚至不起眼的積累，最後也能像點石成金般展現驚人價值。多留意身邊細微的線索，好消息正藏在其中。', a: ['漸轉佳音|誠心堅持，自有回報','化腐為奇|小資源用心經營亦成財','潛力看好|持續打磨終獲伯樂賞識','真心打動|真誠相待必能換得回應','安穩轉好|家事細節打理愈見溫馨','利於尋訪|外出留意意外的小驚喜'], dos: ['用心做好看似平凡卻能累積價值的細節','保持初衷與承諾建立長期信任感'], avoids: ['覺得眼前事太小就不屑認真對待','心猿意馬忘記當初努力的初衷'] },
+    51: { element: '屬土利四季', allusion: '趙匡胤困河東', headline: '守定正位，家門安康', interp: '當四面八方看起來都不適合亂動時，往往代表真正該做的是守住正道與眼前。放下無謂焦慮、把定心神，既能避開誤區，更能為家門守住安康。', a: ['定心專注|減少分散，專攻主軸','穩守正財|不宜四處分散投資標的','認準方向|深耕核心領域必有成','安心相伴|珍惜眼前人，少左顧右盼','家門安康|一家平穩便是最大福氣','少跑冤枉|簡化行程鎖定重點目的地'], dos: ['鎖定眼前最重要的一件事貫徹執行','主動維護家中秩序與安全感'], avoids: ['看到別人做什麼都想跟著插一腳','在還沒看清方向前盲目奔波消耗'] },
+    52: { element: '屬金利秋', allusion: '薛仁貴功成歸故里', headline: '風雲際會，順天成事', interp: '你所掛念的前程與結果其實早有契機在醞釀，不必成日懸著一顆心。眼下正值風雲際會的關鍵轉折，保持從容與準備，好機會就在觸手可及處。', a: ['大吉順成|良機眼前，水到渠成','勢頭看俏|把握節奏可獲豐厚收益','風雲際會|展現實力迎接關鍵舞台','順遂可期|氣氛到位，水到渠成','興旺喜樂|家人同享榮耀與安心','利於遠圖|外出發展皆能逢吉'], dos: ['以從容自信的姿態迎接眼前的關鍵機會','提前整理好需要展現的成果與資源'], avoids: ['機會就在眼前卻仍過度焦慮內耗','只顧擔憂快慢而忘了做好準備'] },
+    53: { element: '屬水利冬', allusion: '蘇秦夫妻相會', headline: '積善致慶，重點發力', interp: '你心中的懸念正隨著善意的累積慢慢轉好，只要把力氣放在真正關鍵的事情上、保持厚道待人，好運與喜氣終將自然盈門。', a: ['積善有餘|先顧重點，漸迎喜氣','穩步盈餘|正向累積財氣漸顯','漸入順境|專注核心課題獲肯定','喜氣漸近|溫厚相處，感情日篤','慶溢門閭|多行善意，家運昌隆','平安順遂|出行多存善念皆安'], dos: ['將力氣集中於最能產生正向價值的事項','在日常裡保持一份願意幫人的善意'], avoids: ['被無關緊要的小事耗光當日精力','只算計眼前得失忽略長遠福報'] },
+    54: { element: '屬木利春', allusion: '念珠記', headline: '心定氣和，善果自達', interp: '安靜沉穩的時刻往往最接近轉機。如同夜深孤燈下心定氣和，只要行事無愧於心、耐心完成手邊收尾，暗中累積的善果自會為你迎來清吉。', a: ['靜心皆成|收尾順利，心安理得','穩妥進益|低調積累反見紮實成長','潛心有成|安靜專注效率格外高','真情可感|靜下心傾聽更懂彼此','安寧清淨|夜晚舒心，利於好眠','宜靜出行|獨行或小聚格外自在'], dos: ['安靜完成一件拖延已久的收尾工作','給自己一段不被打擾的獨處沉澱時間'], avoids: ['把安靜當成孤單而強行參加無謂局','心煩氣躁時急著向外尋求肯定'] },
+    55: { element: '屬火利夏', allusion: '郭華戀王月英', headline: '珠玉深藏，保守待時', interp: '此刻進退皆容易落空，就像把寶貴的珠玉埋在暗處、尚未逢遇識貨之人。此籤警示「諸事保守、切忌貿然亮牌」，保留實力與好好休息便是最好的護身符。', a: ['宜守不宜進|暫停重大決策與變動','嚴防失財|守護本金，切忌冒險','尚未見賞|低調蓄力，莫急爭名','暫緩強求|強求徒勞，宜留空間','宜求平靜|減少紛擾，多加休養','暫緩出發|非必要減少奔波勞頓'], dos: ['保護好既有資源並把重心放回休息','將好想法先私下打磨，等待更合適時機'], avoids: ['在局勢昏暗不明時貿然押注或攤牌','因急於被看見而做出不划算的妥協'] },
+    56: { element: '屬水利冬', allusion: '楊戩得病在西軒', headline: '緩步細檢，莫再回耗', interp: '若心急如焚反而更容易讓小問題擴大成負擔。慶幸的是最難受的狀況不致徹底失控，只要放慢腳步、把細節多檢查一次，過去的消耗自然會逐漸平息。', a: ['放慢細檢|少點焦躁，可避失誤','謹防小漏|複核帳單與契約細節','不宜躁進|按部就班才能減少出錯','少翻舊帳|放下糾結，相處更輕鬆','留意健康|規律作息，溫和調理','緩行平安|預留時間不搶快趕路'], dos: ['在重要交付前多留十分鐘仔細複核','適時放下已經過去的煩惱不再反芻'], avoids: ['心急搶快跳過最基本的檢查步驟','反覆回想已經過去的失誤消耗元氣'] },
+    57: { element: '屬金利秋', allusion: '白蛇精遇許漢文', headline: '把定心神，清吉有護', interp: '遇到小波折時最怕自己先亂了陣腳。其實中間並沒有想像中的大事，只要定下心神、理清思緒，順著清醒的直覺走，自有一股穩定力量護持在身旁。', a: ['穩心即吉|中間無事，清吉可期','平穩無虞|保守中穩步累積盈餘','漸入順遂|理清脈絡，表現自然穩','安心相處|減少臆測，互動更舒心','清吉安泰|家人互相扶持無大憂','一路平安|保持從容即可順抵'], dos: ['在混亂中先列出三件最重要的事情','相信自己冷靜後的第一個直覺'], avoids: ['因小事驚慌失措打亂原本好節奏','讓別人的緊急情緒綁架你的判斷'] },
+    58: { element: '屬土利四季', allusion: '白蛇精化龍未成', headline: '蓄勢待變，莫信多言', interp: '你心中正懷著想要升級突破的渴望，但目前時機尚差臨門一腳。與其急於強求一步到位或聽信旁人紛雜建議，不如寬心做好今日事、穩穩蓄積底氣。', a: ['暫緩突破|一步一腳印穩健累積','守財待時|暫不適合高風險押注','再磨一段|實力到位自然迎突破','少聽雜音|維繫關係靠真實互動','寬心安養|放過自己，休養為先','宜留熟悉|減少無謂的奔波應酬'], dos: ['把注意力放在今天能穩穩完成的任務','過濾外界噪音保留對自身節奏的信任'], avoids: ['急於一步登天忽略中間必經的累積','因為旁人幾句閒言就輕易動搖'] },
+    59: { element: '屬火利夏', allusion: '皇都市仙女送孩兒', headline: '有志竟成，善緣聚財', interp: '既然心中已有想做的好事與目標，那就不要再遲疑了！當下正是有志竟成、專心致志的好時機，身邊的人會給你溫暖支持，順帶迎來財寶與好消息。', a: ['順勢可成|目標明確，果斷推進','財喜相隨|努力轉化為實質收穫','清吉當值|利於進修、考核與發表','和合有望|彼此支持，關係更緊密','家運祥和|溫馨團結，喜氣漸增','利於前行|積極赴約皆有好收穫'], dos: ['將心中的善念與計畫立刻啟動第一步','主動與支持你的夥伴攜手推進'], avoids: ['已經看準方向卻又反覆猶豫退縮','忘記在忙著向前時向身邊人說聲謝謝'] },
+    60: { element: '屬水利冬', allusion: '薛剛大鬧花燈', headline: '月出本吉，內修大昌', interp: '壓軸的第六十籤象徵「本質本就清吉，只是偶有浮雲遮蔽」。只要回歸內心、用心積福並把份內事務照顧妥當，陰霾散去後必迎來圓滿大吉利。', a: ['大吉圓滿|本自清吉，終迎高光','豐厚吉祥|正道積累，長遠富足','大放異彩|實力備受高層與眾肯定','圓滿和合|烏雲散盡，更加珍惜','福慧雙全|家宅興旺，平安喜樂','萬里晴明|外出與新旅程皆大吉'], dos: ['回歸初心把重要承諾做到圓滿極致','多做對自己與他人都有益的善事'], avoids: ['因短暫的烏雲遮蔽就懷疑自己價值','在圓滿之前忽視了內在的修養與誠意'] }
+  };
+
   const TEMPLE_FORTUNES = [
     { stickNumber: 1, ganzhi: '甲子', level: '大吉', score: 5, badgeColor: '#c9543c', tagline: '雲散見日、前途朗闊，萬事清吉平安', poem: '日出便見風雲散，光明清淨照世間，一向前途通大道，萬事清吉保平安。' },
     { stickNumber: 2, ganzhi: '甲寅', level: '中吉', score: 4, badgeColor: '#4e7c64', tagline: '春意將至、花苞欲吐，順勢而為自得清朗', poem: '於今此景正當時，看看欲吐百花魁，若能遇得春色到，一灑清吉脫塵埃。' },
@@ -2708,8 +3090,26 @@
     const seed = (hashSeed(`slip_${dateStr}`) ^ drawSeeds.r1) >>> 0;
     const seed2 = (hashSeed(`fortune_${dateStr}_${meta.id}`) ^ drawSeeds.r2) >>> 0;
     // 對應真實公廟六十甲子籤（每位使用者每日獨立隨機抽取，當日重複開啟維持一致）
-    const fortuneBase = TEMPLE_FORTUNES[seed2 % TEMPLE_FORTUNES.length];
-    const stickNumber = fortuneBase.stickNumber;
+    const fortuneRaw = TEMPLE_FORTUNES[seed2 % TEMPLE_FORTUNES.length];
+    const stickNumber = fortuneRaw.stickNumber;
+    const pro = FORTUNE_PRO_DETAILS[stickNumber] || null;
+    const aspectLabels = ['凡事', '求財', '功名', '婚姻', '家運', '出外'];
+    const fortuneBase = pro ? {
+      ...fortuneRaw,
+      rankLabel: FORTUNE_RANK_MAP[fortuneRaw.level] || '平安籤',
+      element: pro.element,
+      allusion: pro.allusion,
+      headline: pro.headline,
+      tagline: pro.headline,
+      interpretation: pro.interp
+    } : {
+      ...fortuneRaw,
+      rankLabel: FORTUNE_RANK_MAP[fortuneRaw.level] || '平安籤',
+      element: '',
+      allusion: '',
+      headline: fortuneRaw.tagline,
+      interpretation: fortuneRaw.tagline
+    };
     const n1 = (seed % 39) + 1;
     let n2 = ((seed2 >>> 4) % 49) + 1;
     if (n2 === n1) n2 = (n2 % 49) + 1;
@@ -2718,28 +3118,46 @@
     const luckyTime = LUCKY_TIMES[(seed2 >>> 2) % LUCKY_TIMES.length];
     const luckyDirection = LUCKY_DIRECTIONS[(seed >>> 3) % LUCKY_DIRECTIONS.length];
     const clampScore = v => Math.max(1, Math.min(5, v));
-    const aspects = [
-      { label: '整體運勢', score: fortuneBase.score, note: ASPECT_NOTES.overall[seed % ASPECT_NOTES.overall.length] },
-      { label: '生活步調', score: clampScore(fortuneBase.score - ((seed2 % 3) === 0 ? 1 : 0)), note: ASPECT_NOTES.life[(seed2 >>> 1) % ASPECT_NOTES.life.length] },
-      { label: '理財守財', score: clampScore(fortuneBase.score - ((seed % 4) === 0 ? 1 : 0)), note: ASPECT_NOTES.wealth[(seed + 1) % ASPECT_NOTES.wealth.length] }
-    ];
+    const aspects = pro && Array.isArray(pro.a) && pro.a.length === 6
+      ? pro.a.map((entry, idx) => {
+          const [tag, note] = String(entry).split('|');
+          return {
+            label: aspectLabels[idx],
+            tag: tag || '',
+            score: clampScore(fortuneBase.score + (idx === 0 ? 0 : (((seed + idx) % 3) - 1))),
+            note: note || ''
+          };
+        })
+      : [
+          { label: '整體運勢', tag: fortuneBase.level, score: fortuneBase.score, note: ASPECT_NOTES.overall[seed % ASPECT_NOTES.overall.length] },
+          { label: '生活步調', tag: '宜平穩', score: clampScore(fortuneBase.score - ((seed2 % 3) === 0 ? 1 : 0)), note: ASPECT_NOTES.life[(seed2 >>> 1) % ASPECT_NOTES.life.length] },
+          { label: '理財守財', tag: '宜守成', score: clampScore(fortuneBase.score - ((seed % 4) === 0 ? 1 : 0)), note: ASPECT_NOTES.wealth[(seed + 1) % ASPECT_NOTES.wealth.length] }
+        ];
 
     const doList = [];
     if (expiring.length) {
       const top = expiring[0];
       doList.push(top.left === 0 ? `今日優先享用「${top.it.name}」` : `這兩天先安排使用「${top.it.name}」（剩 ${top.left} 天）`);
     }
-    const do1 = SLIP_DO_POOL[seed % SLIP_DO_POOL.length];
-    const do2 = SLIP_DO_POOL[(seed + 3) % SLIP_DO_POOL.length];
-    if (!doList.length) doList.push(do1);
-    if (doList.length < 2) doList.push(do2 === doList[0] ? SLIP_DO_POOL[(seed + 5) % SLIP_DO_POOL.length] : do2);
+    const proDos = pro && Array.isArray(pro.dos) ? pro.dos : [];
+    for (const d of proDos) {
+      if (doList.length < 2 && d && !doList.includes(d)) doList.push(d);
+    }
+    if (!doList.length) doList.push(SLIP_DO_POOL[seed % SLIP_DO_POOL.length]);
+    if (doList.length < 2) {
+      const do2 = SLIP_DO_POOL[(seed + 3) % SLIP_DO_POOL.length];
+      doList.push(do2 === doList[0] ? SLIP_DO_POOL[(seed + 5) % SLIP_DO_POOL.length] : do2);
+    }
 
     const avoidList = [];
     if (pending.length >= 3) {
       avoidList.push(`忌再重複補貨，家中尚有 ${pending.length} 件待啟用物品`);
-    } else {
-      avoidList.push(SLIP_AVOID_POOL[seed % SLIP_AVOID_POOL.length]);
     }
+    const proAvoids = pro && Array.isArray(pro.avoids) ? pro.avoids : [];
+    for (const av of proAvoids) {
+      if (avoidList.length < 2 && av && !avoidList.includes(av)) avoidList.push(av);
+    }
+    if (!avoidList.length) avoidList.push(SLIP_AVOID_POOL[seed % SLIP_AVOID_POOL.length]);
 
     let luckyItem = null;
     if (active.length) {
@@ -3033,53 +3451,20 @@
 
   function grantFortuneWaterBonus(inputState, todayStr) {
     const state = syncState(inputState, todayStr);
-    if (!validDate(todayStr)) return { state, granted: false, message: '' };
+    if (!validDate(todayStr)) return { state, granted: false, added: 0, message: '' };
     if (state.fortuneWaterBonusDate === todayStr) {
-      return { state, granted: false, message: '' };
+      return { state, granted: false, added: 0, message: '' };
     }
     state.fortuneWaterBonusDate = todayStr;
-    state.totalWatered = Math.min(999999, (state.totalWatered || 0) + 1);
-
-    const ctx = getActiveHolidayContext(todayStr);
-    if (ctx && state.holiday) {
-      if (ctx.phase === 'prep' && state.holiday.days < 7) {
-        state.holiday.days = Math.min(7, state.holiday.days + 1);
-        const view = describeView(state, todayStr);
-        return {
-          state,
-          granted: true,
-          justFullBloom: view.stage === 'full_bloom',
-          message: `抽籤加碼！「${view.plantName}」澆水次數 +1（第 ${view.days}/${view.maxDays} 天）`
-        };
-      }
-      state.bonusWaterCharges = Math.min(999, (state.bonusWaterCharges || 0) + 1);
-      const view = describeView(state, todayStr);
-      return {
-        state,
-        granted: true,
-        justFullBloom: false,
-        message: `抽籤加碼！「${view.plantName}」已達階段上限，已保留 1 次澆水（目前共 ${state.bonusWaterCharges} 次）`
-      };
-    }
-
-    if (state.days >= 14) {
-      state.speciesIndex = (state.speciesIndex + 1) % REGULAR_SPECIES.length;
-      state.days = 1;
-    } else {
-      state.days = Math.min(14, state.days + 1);
-      if (state.days >= 14) {
-        const sp = REGULAR_SPECIES[state.speciesIndex] || REGULAR_SPECIES[0];
-        addCollectionEntry(state, { id: sp.id, name: sp.name, type: 'regular', bloomedAt: todayStr });
-      }
-    }
+    state.bonusWaterCharges = Math.min(999, (state.bonusWaterCharges || 0) + 1);
     const view = describeView(state, todayStr);
     return {
       state,
       granted: true,
-      justFullBloom: view.days >= 14,
-      message: view.days >= 14
-        ? `抽籤加碼！「${view.plantName}」澆水次數 +1，迎來第 14 天完整盛開！`
-        : `抽籤加碼！「${view.plantName}」澆水次數 +1（第 ${view.days}/${view.maxDays} 天）`
+      added: 1,
+      bonusCharges: state.bonusWaterCharges,
+      justFullBloom: false,
+      message: `抽籤加碼！獲得 1 次澆水次數（可用 +${state.bonusWaterCharges} 次，點擊「${view.plantName}」即可澆水）`
     };
   }
 

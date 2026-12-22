@@ -493,6 +493,7 @@ window.installExpiryTrips = function (app) {
     [/^Kaohsiung\s*(LRT|Light Rail)$/i, '高雄輕軌'],
     // 高鐵
     [/^Taiwan High Speed Rail$|^THSR$|^HSR$/i, '台灣高鐵'],
+    [/^High[- ]Speed\s+Rail$/i, '高鐵'],
     // 台鐵車種與幹線／支線
     [/^Taiwan Railways(\s+Administration)?$|^TRA$/i, '台鐵'],
     [/^Tze[- ]?Chiang\s*3000.*$/i, '自強 3000'],
@@ -769,7 +770,8 @@ window.installExpiryTrips = function (app) {
   }
 
   async function pullTripFromCloud(trip, silent = true) {
-    if (!trip?.cloud || syncBusy) return;
+    if (!trip?.cloud) { if (!silent) app.toast('尚未啟用雲端同步'); return; }
+    if (syncBusy) { if (!silent) app.toast('正在同步中，請稍候'); return; }
     syncBusy = true;
     syncState = 'syncing';
     updateSyncBadge();
@@ -785,7 +787,12 @@ window.installExpiryTrips = function (app) {
         app.toast(res.data?.message || '已中斷此共享行程連線');
         return;
       }
-      if (!res.ok || !res.data?.snapshot) { syncState = 'error'; updateSyncBadge(); return; }
+      if (!res.ok || !res.data?.snapshot) {
+        syncState = 'error';
+        updateSyncBadge();
+        if (!silent) app.toast(res.data?.message || '同步失敗，請檢查網路連線');
+        return;
+      }
       if (!trip.cloud) return;
       const changedDuringPull = (trip.data.updatedAt || 0) > beforePullUpdatedAt;
       if (trip.cloud.dirty || changedDuringPull) {
@@ -796,7 +803,8 @@ window.installExpiryTrips = function (app) {
         trip.cloud.dirty = true;
         persistStore();
         syncBusy = false;
-        await pushTripToCloud(trip);
+        const pushed = await pushTripToCloud(trip);
+        if (!silent) app.toast(pushed?.ok ? '已同步最新行程' : (pushed?.message || '同步失敗，請稍後再試'));
         return;
       }
       trip.data = res.data.snapshot;
@@ -814,8 +822,12 @@ window.installExpiryTrips = function (app) {
     } catch {
       syncState = 'error';
       updateSyncBadge();
+      if (!silent) app.toast('同步失敗，請檢查網路連線');
     } finally {
       syncBusy = false;
+      if (syncState === 'syncing') {
+        syncState = trip?.cloud ? (trip.cloud.dirty ? 'error' : 'live') : 'local';
+      }
       updateSyncBadge();
     }
   }
@@ -905,6 +917,10 @@ window.installExpiryTrips = function (app) {
       return { ok: false, message: '目前離線，變更已保存在本機' };
     } finally {
       syncBusy = false;
+      if (syncState === 'syncing') {
+        syncState = trip?.cloud ? (trip.cloud.dirty ? 'error' : 'live') : 'local';
+      }
+      updateSyncBadge();
     }
   }
 
@@ -1569,12 +1585,33 @@ window.installExpiryTrips = function (app) {
     return candidate.toISOString();
   }
 
+  const TRANSIT_PREF_LABELS = {
+    subway: '捷運',
+    train: '台鐵',
+    hsr: '高鐵',
+    bus: '公車／客運'
+  };
+  const VALID_TRANSIT_PREFS = new Set(['subway', 'train', 'hsr', 'bus']);
+  function normalizeTransitPref(value) {
+    const v = typeof value === 'string' ? value.trim() : '';
+    return VALID_TRANSIT_PREFS.has(v) ? v : '';
+  }
+
   function transitLegCacheKey(trip, from, to, depMs = null, day = getActiveDay()) {
     const dayDate = trip.data.startDate ? addDaysIso(trip.data.startDate, activeDayIndex) : `d${activeDayIndex}`;
     const depHour = Number.isFinite(depMs)
       ? String(new Date(depMs + 8 * 3600000).getUTCHours()).padStart(2, '0')
       : String(day?.startTime || '09:30').slice(0, 2);
-    return `${dayDate}|${depHour}|${from.lat},${from.lng}->${to.lat},${to.lng}`;
+    const pref = normalizeTransitPref(to?.transitPref);
+    return `${dayDate}|${depHour}|${pref}|${from.lat},${from.lng}->${to.lat},${to.lng}`;
+  }
+
+  function getCachedTransitLeg(key, expectedPref = '') {
+    const hit = transitLegCache.get(key);
+    if (!hit) return null;
+    const normExpected = normalizeTransitPref(expectedPref);
+    if (normExpected && normalizeTransitPref(hit.transitPref) !== normExpected) return null;
+    return hit;
   }
 
   function makeFallbackLeg(from, to, mode) {
@@ -1632,9 +1669,9 @@ window.installExpiryTrips = function (app) {
       return;
     }
 
-    // 開車／步行不依賴出發時間與停留時間，移出快取鍵避免微調時間重算；大眾運輸保留時間軸資訊
+    // 開車／步行不依賴出發時間與停留時間，移出快取鍵避免微調時間重算；大眾運輸保留時間軸資訊與各站交通偏好
     const cacheKey = mode === 'transit'
-      ? `${mode}|${day.startTime}|${stops.map((s) => `${s.lat},${s.lng},${s.stayMin},${s.arriveTime || ''}`).join(';')}`
+      ? `${mode}|${day.startTime}|${stops.map((s) => `${s.lat},${s.lng},${s.stayMin},${s.arriveTime || ''},${normalizeTransitPref(s.transitPref)}`).join(';')}`
       : `${mode}|v2|${stops.map((s) => `${s.lat},${s.lng}`).join(';')}`;
     if (routeCache.has(cacheKey)) {
       isRouteLoading = false;
@@ -1646,7 +1683,7 @@ window.installExpiryTrips = function (app) {
 
     // 大眾運輸採「單一路段快取」：若調整順序或新增景點後所有相鄰路段都已算過，直接組合零額度秒開
     const partialTransitLegs = mode === 'transit'
-      ? stops.slice(0, -1).map((s, i) => transitLegCache.get(transitLegCacheKey(trip, s, stops[i + 1])) || null)
+      ? stops.slice(0, -1).map((s, i) => getCachedTransitLeg(transitLegCacheKey(trip, s, stops[i + 1]), stops[i + 1].transitPref) || null)
       : null;
     if (partialTransitLegs && partialTransitLegs.every(Boolean)) {
       isRouteLoading = false;
@@ -1695,8 +1732,9 @@ window.installExpiryTrips = function (app) {
           cursorMs = baseDate.getTime() - 8 * 3600000;
         }
         if (i > 0) cursorMs += (stops[i].stayMin || 60) * 60000;
+        const legPref = normalizeTransitPref(stops[i + 1].transitPref);
         const legKey = transitLegCacheKey(trip, stops[i], stops[i + 1], cursorMs, day);
-        const cachedLeg = transitLegCache.get(legKey);
+        const cachedLeg = getCachedTransitLeg(legKey, legPref);
         if (cachedLeg) {
           resolvedLegs.push(cachedLeg);
           googleHits++;
@@ -1712,7 +1750,7 @@ window.installExpiryTrips = function (app) {
               departureTime: new Date(cursorMs).toISOString(),
               stops: [
                 { lat: stops[i].lat, lng: stops[i].lng, stayMin: stops[i].stayMin },
-                { lat: stops[i + 1].lat, lng: stops[i + 1].lng, stayMin: stops[i + 1].stayMin }
+                { lat: stops[i + 1].lat, lng: stops[i + 1].lng, stayMin: stops[i + 1].stayMin, transitPref: normalizeTransitPref(stops[i + 1].transitPref) }
               ]
             }),
             redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
@@ -2098,8 +2136,9 @@ window.installExpiryTrips = function (app) {
         <div class="trips-field">
           <span>選擇封面（或上傳自訂照片）</span>
           <div class="trips-cover-picker" id="tripsCoverPicker"></div>
-          <div class="trips-input-row" style="margin-top:4px;">
+          <div class="trips-input-row" style="margin-top:4px;align-items:center;gap:8px;">
             <input type="file" id="tripsCoverFileInput" accept="image/png,image/jpeg,image/webp" style="font-size:15.2px;" />
+            <span id="tripsCoverUploadStatus" class="upload-status-text" hidden>上傳中…</span>
           </div>
         </div>
         <div class="trips-input-row" style="justify-content:space-between;margin-top:4px;">
@@ -2190,6 +2229,17 @@ window.installExpiryTrips = function (app) {
         <label class="trips-field">移至第幾天
           <select id="tripsEditDaySelect" class="trips-select"></select>
         </label>
+        <div class="trips-field" id="tripsEditTransitPrefField">
+          <span>大眾運輸交通工具（前往此景點）</span>
+          <div class="trips-stay-chips trips-transit-pref-chips" id="tripsTransitPrefChips">
+            <button type="button" class="trips-stay-chip" data-transit-pref="">預設</button>
+            <button type="button" class="trips-stay-chip" data-transit-pref="subway">捷運</button>
+            <button type="button" class="trips-stay-chip" data-transit-pref="train">台鐵</button>
+            <button type="button" class="trips-stay-chip" data-transit-pref="hsr">高鐵</button>
+            <button type="button" class="trips-stay-chip" data-transit-pref="bus">公車／客運</button>
+          </div>
+          <div class="trips-hint" id="tripsEditTransitPrefHint" style="font-size:12.5px;">僅影響前往此景點的大眾運輸路線，不會改動預設交通工具。</div>
+        </div>
         <label class="trips-field">備註（訂位編號、必吃、門票等）<textarea id="tripsEditNote" class="trips-textarea" maxlength="500" placeholder="選填備註…"></textarea></label>
         <div class="trips-input-row" style="justify-content:flex-end;">
           <button type="button" class="trips-btn-secondary" data-close-sheet="tripsEditStopSheet">取消</button>
@@ -2847,13 +2897,18 @@ window.installExpiryTrips = function (app) {
       cursor += (stop.stayMin || 60);
       const motionCls = stopMotion && stopMotion[stop.id] ? stopMotion[stop.id] : '';
 
+      const stopTransitPref = normalizeTransitPref(stop.transitPref);
+      const transitPrefBadge = idx > 0 && mode === 'transit' && stopTransitPref
+        ? `<span class="trips-stop-pref-badge" title="已自訂前往此景點的大眾運輸偏好">${esc(TRANSIT_PREF_LABELS[stopTransitPref])}</span>`
+        : '';
+
       html += `
         <article class="trips-stop-card ${stop.id === activeStopId ? 'active' : ''} ${motionCls}" data-stop-id="${esc(stop.id)}">
           <div class="trips-stop-head">
             <div class="trips-stop-num">${idx + 1}</div>
             <div class="trips-stop-body">
               <div class="trips-stop-title-row">
-                <div class="trips-stop-name">${esc(stop.name)}</div>
+                <div class="trips-stop-name">${esc(stop.name)}${transitPrefBadge}</div>
                 <span class="trips-stop-time">${startStr}–${endStr}</span>
               </div>
               <div class="trips-stop-addr">${esc(stop.addr || `${stop.lat}, ${stop.lng}`)} · 停留 ${stop.stayMin || 60} 分</div>
@@ -2894,10 +2949,14 @@ window.installExpiryTrips = function (app) {
         } else if (leg.summary) {
           stepsHtml = `<span>${esc(leg.summary)}</span>`;
         }
+        const nextStopPref = normalizeTransitPref(day.stops[idx + 1]?.transitPref);
+        const legPrefBadge = mode === 'transit' && nextStopPref
+          ? `<span class="trips-stop-pref-badge is-leg">${esc(TRANSIT_PREF_LABELS[nextStopPref])}偏好</span>`
+          : '';
         html += `
           <div class="trips-leg-row ${activeLegIdx === idx ? 'active' : ''}" data-leg-idx="${idx}" role="button" tabindex="0" title="點擊在地圖聚焦此路段">
             <div class="trips-leg-main">
-              <span>預估 ${leg.durationMin} 分鐘${leg.distanceKm ? `（${leg.distanceKm} km）` : ''}</span>
+              <span>預估 ${leg.durationMin} 分鐘${leg.distanceKm ? `（${leg.distanceKm} km）` : ''}</span>${legPrefBadge}
             </div>
             ${stepsHtml ? `<div class="trips-leg-steps">${stepsHtml}</div>` : ''}
           </div>
@@ -3412,8 +3471,11 @@ window.installExpiryTrips = function (app) {
       app.toast('請選擇 8 MB 以下的 JPG、PNG 或 WebP 圖片');
       return;
     }
+    const statusEl = document.getElementById('tripsCoverUploadStatus');
+    if (statusEl) statusEl.hidden = false;
     const url = URL.createObjectURL(file);
     try {
+      await new Promise((r) => requestAnimationFrame(r));
       const img = new Image();
       img.src = url;
       await img.decode();
@@ -3428,6 +3490,7 @@ window.installExpiryTrips = function (app) {
       app.toast('圖片讀取失敗');
     } finally {
       URL.revokeObjectURL(url);
+      if (statusEl) statusEl.hidden = true;
     }
   });
 
@@ -3610,6 +3673,14 @@ window.installExpiryTrips = function (app) {
       btn.classList.toggle('active', Number(btn.dataset.stayMin) === num);
     });
   }
+  let editingTransitPref = '';
+  function syncTransitPrefChipHighlight(val) {
+    const norm = normalizeTransitPref(val);
+    editingTransitPref = norm;
+    document.querySelectorAll('#tripsTransitPrefChips [data-transit-pref]').forEach((btn) => {
+      btn.classList.toggle('active', (btn.dataset.transitPref || '') === norm);
+    });
+  }
   async function runEditPlaceSearch() {
     const input = document.getElementById('tripsEditName');
     const results = document.getElementById('tripsEditPlaceResults');
@@ -3672,8 +3743,27 @@ window.installExpiryTrips = function (app) {
       }).join('');
     }
     syncStayChipHighlight(stop.stayMin || 60);
+    syncTransitPrefChipHighlight(stop.transitPref || '');
+    const prefHint = document.getElementById('tripsEditTransitPrefHint');
+    if (prefHint) {
+      const curMode = getDayTravelMode(trip, day);
+      if (idx === 0) {
+        prefHint.textContent = '目前為第 1 站（起點），若之後移到第 2 站後將套用此交通工具偏好。';
+      } else if (curMode !== 'transit') {
+        const modeLabel = curMode === 'foot' ? '步行' : '開車';
+        prefHint.textContent = `目前本日為「${modeLabel}」模式，選擇並儲存特定大眾運輸工具時將自動切換為「大眾運輸」以套用路線。`;
+      } else {
+        prefHint.textContent = '僅影響前往此景點的大眾運輸路線，不會改動預設交通工具。';
+      }
+    }
     openSheet('tripsEditStopSheet');
   }
+
+  document.querySelectorAll('#tripsTransitPrefChips [data-transit-pref]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      syncTransitPrefChipHighlight(btn.dataset.transitPref || '');
+    });
+  });
 
   document.querySelectorAll('#tripsStayChips [data-stay-min]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -4971,6 +5061,11 @@ window.installExpiryTrips = function (app) {
     }
     stop.arriveTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawArrive) ? rawArrive : '';
     stop.stayMin = Number.isFinite(stay) ? Math.min(1440, Math.max(5, stay)) : 60;
+    const prevTransitPref = normalizeTransitPref(stop.transitPref);
+    const nextTransitPref = normalizeTransitPref(editingTransitPref);
+    const transitPrefChanged = prevTransitPref !== nextTransitPref;
+    if (nextTransitPref) stop.transitPref = nextTransitPref;
+    else delete stop.transitPref;
     stop.note = document.getElementById('tripsEditNote').value.trim().slice(0, 500);
     stop.updatedAt = Date.now();
 
@@ -4983,18 +5078,42 @@ window.installExpiryTrips = function (app) {
       activeStopId = stop.id;
     }
 
+    const activeDayObj = trip.data.days[activeDayIndex] || curDay;
+    const stopIdxInActiveDay = activeDayObj.stops.findIndex((s) => s.id === stop.id);
+    let switchedToTransit = false;
+    if (transitPrefChanged && nextTransitPref && stopIdxInActiveDay > 0 && getDayTravelMode(trip, activeDayObj) !== 'transit') {
+      activeDayObj.travelMode = 'transit';
+      switchedToTransit = true;
+    }
+
     pendingStopMotion = { [stop.id]: 'is-stop-pop' };
     markTripDirtyAndScheduleSync(trip);
     closeSheet('tripsEditStopSheet');
     renderDetailHeader();
     if (movedAcrossDay) {
       computeRouteAndRender(true);
-      app.toast(`已將「${stop.name}」移至 ${trip.data.days[targetDayIdx].label}`);
+      app.toast(switchedToTransit
+        ? `已移至 ${trip.data.days[targetDayIdx].label} 並切換為 ${TRANSIT_PREF_LABELS[nextTransitPref]} 優先`
+        : `已將「${stop.name}」移至 ${trip.data.days[targetDayIdx].label}`);
     } else if (locationChanged) {
       computeRouteAndRender(true);
-      app.toast(`已更新地點為「${stop.name}」`);
+      app.toast(switchedToTransit
+        ? `已更新地點並切換為 ${TRANSIT_PREF_LABELS[nextTransitPref]} 優先`
+        : `已更新地點為「${stop.name}」`);
+    } else if (transitPrefChanged) {
+      if (getDayTravelMode(trip, activeDayObj) === 'transit' && activeDayObj.stops.length >= 2) {
+        computeRouteAndRender(false);
+      } else {
+        renderTimeline();
+      }
+      renderMarkers(false);
+      if (switchedToTransit) {
+        app.toast(`已切換為大眾運輸，並將前往「${stop.name}」設為 ${TRANSIT_PREF_LABELS[nextTransitPref]} 優先`);
+      } else {
+        app.toast(nextTransitPref ? `已將前往「${stop.name}」設為 ${TRANSIT_PREF_LABELS[nextTransitPref]} 優先` : `已恢復「${stop.name}」為預設大眾運輸`);
+      }
     } else {
-      if (getDayTravelMode(trip, curDay) === 'transit' && curDay.stops.length >= 2) {
+      if (getDayTravelMode(trip, activeDayObj) === 'transit' && activeDayObj.stops.length >= 2) {
         computeRouteAndRender(false);
       } else {
         renderTimeline();
@@ -5007,6 +5126,12 @@ window.installExpiryTrips = function (app) {
   // =========================================================================
   // 監聽分頁切換
   // =========================================================================
+  window.addEventListener('app:preload-trips', () => {
+    try {
+      if (viewMode === 'list') renderListView();
+    } catch {}
+  }, { once: true });
+
   window.addEventListener('app:tab-changed', (ev) => {
     const tab = ev.detail?.tab;
     if (tab !== 'trips' && mapExpanded) setMapFullscreen(false);
@@ -5049,6 +5174,11 @@ window.installExpiryTrips = function (app) {
   let lastAppliedPinTop = null;
   let lastPinWidth = null;
   let lastPinLeft = null;
+  let lastMapScrollY = window.scrollY || 0;
+  let lastMapScrollTs = performance.now();
+  let mapScrollVel = 0;
+  let lastPinHapticTs = 0;
+  const PRE_DOCK_RANGE = 56;
   function getPinnedMapTopOffset() {
     const appContainer = document.querySelector('.ios-app-container');
     const safeTop = appContainer ? (parseFloat(getComputedStyle(appContainer).paddingTop) || 12) : 12;
@@ -5134,6 +5264,7 @@ window.installExpiryTrips = function (app) {
   }
   function unpinMapCard(slot, card) {
     const wasPinned = card && slot && card.parentElement !== slot;
+    cancelStopAutoSnap();
     resetScheduleScrollEffects(document.getElementById('tripsPanelSchedule'));
     if (wasPinned) {
       cancelMapPinAnim();
@@ -5145,6 +5276,7 @@ window.installExpiryTrips = function (app) {
       card.style.marginLeft = '';
       pinnedMapPortal.hidden = true;
       pinnedMapPortal.style.removeProperty('--pin-top');
+      card.style.removeProperty('--map-dock-progress');
       lastAppliedPinTop = null;
       lastPinWidth = null;
       lastPinLeft = null;
@@ -5188,23 +5320,38 @@ window.installExpiryTrips = function (app) {
     }
     const slotRect = slot.getBoundingClientRect();
     const maxViewportW = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
+    // 追蹤真實捲動速度（px/ms），相容三星 120Hz 高更新率與 iOS 慣性回彈捲動
+    const nowTs = performance.now();
+    const curScrollY = window.scrollY || 0;
+    const dt = Math.max(4, Math.min(120, nowTs - lastMapScrollTs));
+    const instVel = (curScrollY - lastMapScrollY) / dt;
+    mapScrollVel = (nowTs - lastMapScrollTs) > 90 ? instVel : (mapScrollVel * 0.45 + instVel * 0.55);
+    lastMapScrollY = curScrollY;
+    lastMapScrollTs = nowTs;
+
     // 僅在真的大幅水平滑向其他分頁（超過螢幕寬度 20%）時才解除置頂，避免上下捲動時的輕微斜向手勢或縮放誤差導致地圖取消置頂
     const slotCenterX = slotRect.left + slotRect.width / 2;
     const viewportCenterX = maxViewportW / 2;
     const isHorizontallyCentered = slotRect.width > 0 && Math.abs(slotCenterX - viewportCenterX) <= Math.max(48, maxViewportW * 0.2);
     const pinTop = getPinnedMapTopOffset();
-    if (isHorizontallyCentered && slotRect.top < pinTop) {
+    const distToPin = slotRect.top - pinTop;
+
+    // iOS 頂部橡皮筋回彈（scrollY <= 0）時絕不誤觸吸頂
+    if (isHorizontallyCentered && curScrollY > 0 && distToPin < 0) {
       const exactWidth = +Math.min(slotRect.width, maxViewportW).toFixed(2);
       const exactLeft = +Math.max(0, slotRect.left).toFixed(2);
       if (card.parentElement !== pinnedMapPortal) {
         cancelMapPinAnim();
         const cardRect = card.getBoundingClientRect();
-        const rawDelta = cardRect.top - pinTop;
-        const isFastFlick = rawDelta < -18;
-        const dy = Math.max(-28, Math.min(28, rawDelta));
+        const rawDelta = cardRect.top - pinTop; // 負值表示已越過吸頂線的距離
+        // 綜合捲動速度與單幀越線距離計算動能係數 impulse (0 = 慢滑貼合, 1 = 急甩磁吸緩衝)
+        const effectiveSpeed = Math.max(mapScrollVel, Math.max(0, -rawDelta) / 16);
+        const impulse = Math.max(0, Math.min(1, (effectiveSpeed - 0.3) / 1.5));
+
         slot.style.minHeight = `${cardRect.height}px`;
         card.style.width = `${exactWidth}px`;
         card.style.marginLeft = `${exactLeft}px`;
+        card.style.setProperty('--map-dock-progress', '1');
         lastPinWidth = exactWidth;
         lastPinLeft = exactLeft;
         pinnedMapPortal.classList.add('is-instant');
@@ -5212,38 +5359,42 @@ window.installExpiryTrips = function (app) {
         pinnedMapPortal.hidden = false;
         pinnedMapPortal.appendChild(card);
         lastAppliedPinTop = pinTop;
-        // 避免在 120Hz 捲動幀中強制同步排版（offsetHeight），改於下一幀切換過渡狀態
+
+        // 同一幀立即啟動磁吸緩衝動畫，消除「先硬停在 0px 一幀再跳回」的撞牆感
+        if (!prefersReducedMotion() && typeof card.animate === 'function') {
+          card.style.transformOrigin = 'center top';
+          const startY = +Math.max(-10, Math.min(0, rawDelta * 0.25)).toFixed(2);
+          const cushionY = +(2.5 + 7.5 * impulse).toFixed(2); // 慢滑 2.5px 微承接，急甩 10px 柔性下沉緩衝
+          const scaleX = +(1 + 0.007 * impulse).toFixed(4);
+          const scaleY = +(1 - 0.016 * impulse).toFixed(4);
+          const reboundY = +(-1.2 * impulse).toFixed(2);
+          const keyframes = [
+            { transform: `translate3d(0, ${startY}px, 0) scale(1, 1)`, offset: 0 },
+            { transform: `translate3d(0, ${cushionY}px, 0) scale(${scaleX}, ${scaleY})`, offset: 0.34 },
+            { transform: `translate3d(0, ${reboundY}px, 0) scale(${+(1 - 0.002 * impulse).toFixed(4)}, ${+(1 + 0.004 * impulse).toFixed(4)})`, offset: 0.72 },
+            { transform: 'translate3d(0, 0, 0) scale(1, 1)', offset: 1 }
+          ];
+          mapPinAnim = card.animate(keyframes, {
+            duration: 320 + Math.round(140 * impulse),
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+          });
+          const curAnim = mapPinAnim;
+          curAnim.finished.finally(() => {
+            if (mapPinAnim === curAnim) mapPinAnim = null;
+            card.style.transformOrigin = '';
+          });
+        }
+        // Android（三星 S25 FE 等）快甩吸頂時給予極短 8ms 觸覺回饋；iOS Safari 不支援 vibrate 會安全略過
+        if (impulse >= 0.45 && (nowTs - lastPinHapticTs) > 400 && typeof navigator.vibrate === 'function') {
+          lastPinHapticTs = nowTs;
+          try { navigator.vibrate(8); } catch {}
+        }
+        // 下一幀僅淡入頂部遮罩並恢復 pin-top 位移過渡（不觸發同步排版）
         requestAnimationFrame(() => {
           if (card.parentElement !== pinnedMapPortal) return;
           pinnedMapPortal.classList.remove('is-instant');
           pinnedMapPortal.classList.add('is-active');
         });
-        if (!prefersReducedMotion()) {
-          card.style.transformOrigin = 'center top';
-          if (isFastFlick) {
-            // 放慢版 iOS 輕阻尼彈簧物理曲線：柔和滑入、緩慢微壓縮與舒緩回正
-            mapPinAnim = card.animate([
-              { transform: 'translate3d(0, -14px, 0) scale(0.992, 1.008)', opacity: 0.92, offset: 0 },
-              { transform: 'translate3d(0, 2px, 0) scale(1.006, 0.986)', opacity: 1, offset: 0.46 },
-              { transform: 'translate3d(0, 0, 0) scale(1, 1)', opacity: 1, offset: 1 }
-            ], { duration: 620, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
-          } else if (Math.abs(dy) > 1) {
-            mapPinAnim = card.animate([
-              { transform: `translate3d(0, ${dy}px, 0) scale(1, 1)`, offset: 0 },
-              { transform: 'translate3d(0, 1px, 0) scale(1.003, 0.994)', offset: 0.48 },
-              { transform: 'translate3d(0, 0, 0) scale(1, 1)', offset: 1 }
-            ], { duration: 520, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
-          }
-          if (mapPinAnim) {
-            const curAnim = mapPinAnim;
-            curAnim.finished.finally(() => {
-              if (mapPinAnim === curAnim) mapPinAnim = null;
-              card.style.transformOrigin = '';
-            });
-          } else {
-            card.style.transformOrigin = '';
-          }
-        }
       } else {
         if (lastPinWidth !== exactWidth) {
           card.style.width = `${exactWidth}px`;
@@ -5261,10 +5412,236 @@ window.installExpiryTrips = function (app) {
       updateScheduleScrollEffects(panel, card);
     } else {
       unpinMapCard(slot, card);
+      // 吸頂前 56px 預吸震區：隨捲動進度連續加深陰影，消除 0→1 突兀感
+      if (isHorizontallyCentered && distToPin >= 0 && distToPin <= PRE_DOCK_RANGE) {
+        const t = 1 - distToPin / PRE_DOCK_RANGE;
+        const smooth = t * t * (3 - 2 * t);
+        card.style.setProperty('--map-dock-progress', smooth.toFixed(3));
+      } else {
+        card.style.removeProperty('--map-dock-progress');
+      }
     }
   }
+  const STOP_SNAP_GAP = 10;
+  const STOP_SNAP_PROXIMITY = 72;
+  const STOP_SNAP_SETTLE_MS = 200;
+  let stopSnapTimer = null;
+  let autoSnapClearTimer = null;
+  let isAutoSnapping = false;
+  let suppressAutoSnapUntil = 0;
+  let isPointerDown = false;
+  let pendingSnapOnPointerUp = false;
+  let lastSnapScrollY = window.scrollY || 0;
+  let lastSnapScrollDir = 0; // 1: 卡片往上滑（往下捲動）, -1: 卡片往下滑（往回捲動）
+
+  function cancelStopAutoSnap() {
+    if (stopSnapTimer) { clearTimeout(stopSnapTimer); stopSnapTimer = null; }
+    if (autoSnapClearTimer) { clearTimeout(autoSnapClearTimer); autoSnapClearTimer = null; }
+    isAutoSnapping = false;
+  }
+
+  function runNativeSnapScrollTo(targetY) {
+    cancelStopAutoSnap();
+    const startY = window.scrollY || 0;
+    const diff = targetY - startY;
+    if (Math.abs(diff) < 3) return;
+    isAutoSnapping = true;
+    suppressAutoSnapUntil = performance.now() + 600;
+    window.scrollTo({
+      top: targetY,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+    autoSnapClearTimer = setTimeout(() => {
+      autoSnapClearTimer = null;
+      isAutoSnapping = false;
+    }, prefersReducedMotion() ? 60 : 520);
+  }
+
+  function computeStopSnapScrollY(target, card, slot) {
+    const appContainer = document.querySelector('.ios-app-container');
+    const safeTop = appContainer ? (parseFloat(getComputedStyle(appContainer).paddingTop) || 12) : 12;
+    const isMobile = window.matchMedia('(max-width: 600px)').matches;
+    const header = document.querySelector('.ios-header');
+    const headerVisibleTop = (() => {
+      if (!header) return Math.round(Math.max(8, safeTop));
+      const ht = parseFloat(getComputedStyle(header).top);
+      const hh = header.offsetHeight;
+      return (hh > 0 && Number.isFinite(ht)) ? Math.round(ht + hh + 8) : Math.round(Math.max(8, safeTop));
+    })();
+
+    // 扣除目前收合景深動畫的暫時位移，取得真實排版位置
+    const prevDockY = parseFloat(target.style.getPropertyValue('--dock-y')) || 0;
+    const targetTop = target.getBoundingClientRect().top - prevDockY;
+    const mapHeight = card.offsetHeight || 270;
+    const currentPinTop = card.parentElement === pinnedMapPortal
+      ? card.getBoundingClientRect().top
+      : getPinnedMapTopOffset();
+    const approxDestBottom = currentPinTop + mapHeight + STOP_SNAP_GAP;
+    const approxDelta = targetTop - approxDestBottom;
+
+    let predictedPinTop = currentPinTop;
+    if (isMobile) {
+      const destScrollY = Math.max(0, window.scrollY + approxDelta);
+      if (destScrollY <= 8) predictedPinTop = headerVisibleTop;
+      else if (approxDelta > 12 && destScrollY > 32) predictedPinTop = Math.round(Math.max(8, safeTop));
+      else if (approxDelta < -12) predictedPinTop = headerVisibleTop;
+    }
+
+    const slotTopAfter = (slot ? slot.getBoundingClientRect().top : 0) - approxDelta;
+    const destBottom = (slotTopAfter < predictedPinTop ? predictedPinTop : currentPinTop) + mapHeight + STOP_SNAP_GAP;
+    const finalScrollY = Math.max(0, Math.round(window.scrollY + (targetTop - destBottom)));
+    return { finalScrollY, slotTopAfter, predictedPinTop };
+  }
+
+  function autoSnapStopCardBelowMap() {
+    stopSnapTimer = null;
+    if (isAutoSnapping || mapExpanded || mapFullscreenAnim) return;
+    if (performance.now() < suppressAutoSnapUntil) return;
+    // 只在卡片往上滑時順勢吸附，往回滑時交給原生捲動不干擾
+    if (lastSnapScrollDir <= 0) return;
+    if (isPointerDown) {
+      pendingSnapOnPointerUp = true;
+      return;
+    }
+    const panel = document.getElementById('tripsPanelSchedule');
+    const card = document.getElementById('tripsMapCard');
+    const slot = document.getElementById('tripsMapStickySlot');
+    const detail = document.getElementById('tripsDetailView');
+    if (!panel || !card || !slot || !detail) return;
+    const isVisible = app.page?.() === 'trips'
+      && viewMode === 'detail'
+      && detail.style.display !== 'none'
+      && !panel.hidden;
+    if (!isVisible) return;
+    // 僅在地圖已吸頂時啟用磁吸，並避開展開中的 Sheet 與長按拖曳排序
+    if (card.parentElement !== pinnedMapPortal) return;
+    if (document.querySelector('.trips-sheet-backdrop.open')) return;
+    if (panel.querySelector('.trips-stop-card.is-dragging')) return;
+
+    const slotRect = slot.getBoundingClientRect();
+    const maxViewportW = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
+    const slotCenterX = slotRect.left + slotRect.width / 2;
+    const isHorizontallyCentered = slotRect.width > 0
+      && Math.abs(slotCenterX - maxViewportW / 2) <= Math.max(48, maxViewportW * 0.2);
+    if (!isHorizontallyCentered) return;
+
+    // 接近頂部解除地圖吸頂臨界區時不磁吸
+    const pinTop = getPinnedMapTopOffset();
+    if (slotRect.top > pinTop - 48) return;
+
+    const curScrollY = window.scrollY || 0;
+    const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    // 已滑到頁面最底端時自然停住，不硬拉
+    if (maxScrollY <= 0 || curScrollY >= maxScrollY - 4) return;
+
+    const stopEls = [...panel.querySelectorAll('.trips-stop-card')];
+    if (!stopEls.length) return;
+
+    const mapBottom = card.getBoundingClientRect().bottom;
+    const dockLine = mapBottom + STOP_SNAP_GAP;
+    const metrics = stopEls.map((el) => {
+      const prevDockY = parseFloat(el.style.getPropertyValue('--dock-y')) || 0;
+      const r = el.getBoundingClientRect();
+      const top = r.top - prevDockY;
+      const bottom = r.bottom - prevDockY;
+      return { el, top, bottom, height: Math.max(1, bottom - top) };
+    });
+
+    const isMobile = window.matchMedia('(max-width: 600px)').matches;
+    const header = document.querySelector('.ios-header');
+    const isMobileHeaderHidden = isMobile && !!header && (
+      header.classList.contains('header-hidden') || header.dataset.navigationState === 'hidden'
+    );
+
+    let targetMetric = null;
+    const clippedIdx = metrics.findIndex((m) => m.top < dockLine - 2 && m.bottom > dockLine + 2);
+    if (clippedIdx >= 0) {
+      const cur = metrics[clippedIdx];
+      const next = metrics[clippedIdx + 1] || null;
+      const coveredRatio = (dockLine - cur.top) / cur.height;
+      const maxAdvanceDist = Math.max(260, window.innerHeight * 0.45);
+      if (coveredRatio >= 0.38 && next && (next.top - dockLine) <= maxAdvanceDist) {
+        // 卡片已被地圖遮蓋超過 38%：順勢把下一張卡片推上來貼齊
+        targetMetric = next;
+      } else if (!isMobileHeaderHidden || (dockLine - cur.top) <= 12) {
+        // 桌機版或不會觸發行動版頂部列彈出時：溫柔拉回完整顯示這張卡片
+        targetMetric = cur;
+      }
+    } else {
+      // 沒有卡片被切到時，離地圖下緣 72px 內的第一張卡片輕柔貼齊
+      const firstBelow = metrics.find((m) => m.top >= dockLine - 2);
+      if (firstBelow) {
+        const dist = firstBelow.top - dockLine;
+        if (dist > 3 && dist <= STOP_SNAP_PROXIMITY) {
+          targetMetric = firstBelow;
+        }
+      }
+    }
+    if (!targetMetric) return;
+
+    const { finalScrollY, slotTopAfter, predictedPinTop } = computeStopSnapScrollY(targetMetric.el, card, slot);
+    if (slotTopAfter >= predictedPinTop - 8) return;
+    if (finalScrollY > maxScrollY - 2 && finalScrollY > curScrollY) return;
+    if (Math.abs(finalScrollY - curScrollY) < 3) return;
+
+    runNativeSnapScrollTo(finalScrollY);
+  }
+
+  function scheduleStopAutoSnap(delayMs = STOP_SNAP_SETTLE_MS) {
+    if (stopSnapTimer) { clearTimeout(stopSnapTimer); stopSnapTimer = null; }
+    stopSnapTimer = setTimeout(autoSnapStopCardBelowMap, delayMs);
+  }
+
+  function handleTripWindowScroll() {
+    scheduleSyncPinnedMap();
+    if (isAutoSnapping) return;
+    const curY = window.scrollY || 0;
+    const dy = curY - lastSnapScrollY;
+    if (Math.abs(dy) >= 2) {
+      lastSnapScrollDir = dy > 0 ? 1 : -1;
+      lastSnapScrollY = curY;
+    }
+    pendingSnapOnPointerUp = false;
+    // 連續滑動期間不斷重設停穩延遲，確保滑動過程完全原生流暢不卡頓
+    if (stopSnapTimer) { clearTimeout(stopSnapTimer); stopSnapTimer = null; }
+    if (app.page?.() !== 'trips' || viewMode !== 'detail') return;
+    if (lastSnapScrollDir > 0) {
+      scheduleStopAutoSnap(STOP_SNAP_SETTLE_MS);
+    }
+  }
+
+  function handleTripWindowScrollEnd() {
+    scheduleSyncPinnedMap();
+    if (isAutoSnapping) {
+      isAutoSnapping = false;
+      if (autoSnapClearTimer) { clearTimeout(autoSnapClearTimer); autoSnapClearTimer = null; }
+      return;
+    }
+    if (app.page?.() !== 'trips' || viewMode !== 'detail') return;
+    if (lastSnapScrollDir > 0) {
+      scheduleStopAutoSnap(STOP_SNAP_SETTLE_MS);
+    }
+  }
+
+  function handlePointerDownForSnap() {
+    isPointerDown = true;
+    pendingSnapOnPointerUp = false;
+    cancelStopAutoSnap();
+  }
+
+  function handlePointerUpForSnap() {
+    if (!isPointerDown) return;
+    isPointerDown = false;
+    if (pendingSnapOnPointerUp && lastSnapScrollDir > 0) {
+      pendingSnapOnPointerUp = false;
+      scheduleStopAutoSnap(STOP_SNAP_SETTLE_MS);
+    }
+  }
+
   function snapStopCardBelowMap(stopId) {
     if (!stopId) return;
+    cancelStopAutoSnap();
+    suppressAutoSnapUntil = performance.now() + 900;
     requestAnimationFrame(() => {
       const panel = document.getElementById('tripsPanelSchedule');
       const card = document.getElementById('tripsMapCard');
@@ -5272,39 +5649,7 @@ window.installExpiryTrips = function (app) {
       const target = panel?.querySelector(`.trips-stop-card[data-stop-id="${CSS.escape(stopId)}"]`);
       if (!panel || !card || !target) return;
 
-      const appContainer = document.querySelector('.ios-app-container');
-      const safeTop = appContainer ? (parseFloat(getComputedStyle(appContainer).paddingTop) || 12) : 12;
-      const isMobile = window.matchMedia('(max-width: 600px)').matches;
-      const header = document.querySelector('.ios-header');
-      const headerVisibleTop = (() => {
-        if (!header) return Math.round(Math.max(8, safeTop));
-        const ht = parseFloat(getComputedStyle(header).top);
-        const hh = header.offsetHeight;
-        return (hh > 0 && Number.isFinite(ht)) ? Math.round(ht + hh + 8) : Math.round(Math.max(8, safeTop));
-      })();
-
-      // 扣除目前收合景深動畫的暫時位移，取得真實排版位置
-      const prevDockY = parseFloat(target.style.getPropertyValue('--dock-y')) || 0;
-      const targetTop = target.getBoundingClientRect().top - prevDockY;
-      const mapHeight = card.offsetHeight || 270;
-      const currentPinTop = card.parentElement === pinnedMapPortal
-        ? card.getBoundingClientRect().top
-        : getPinnedMapTopOffset();
-      const approxDestBottom = currentPinTop + mapHeight + 10;
-      const approxDelta = targetTop - approxDestBottom;
-
-      let predictedPinTop = currentPinTop;
-      if (isMobile) {
-        const destScrollY = Math.max(0, window.scrollY + approxDelta);
-        if (destScrollY <= 8) predictedPinTop = headerVisibleTop;
-        else if (approxDelta > 12 && destScrollY > 32) predictedPinTop = Math.round(Math.max(8, safeTop));
-        else if (approxDelta < -12) predictedPinTop = headerVisibleTop;
-      }
-
-      const slotTopAfter = (slot ? slot.getBoundingClientRect().top : 0) - approxDelta;
-      const destBottom = (slotTopAfter < predictedPinTop ? predictedPinTop : currentPinTop) + mapHeight + 10;
-      const finalScrollY = Math.max(0, Math.round(window.scrollY + (targetTop - destBottom)));
-
+      const { finalScrollY } = computeStopSnapScrollY(target, card, slot);
       window.scrollTo({
         top: finalScrollY,
         behavior: prefersReducedMotion() ? 'auto' : 'smooth'
@@ -5316,8 +5661,15 @@ window.installExpiryTrips = function (app) {
     if (app.page?.() !== 'trips' && pinnedMapPortal.hidden) return;
     if (!mapPinRaf) mapPinRaf = requestAnimationFrame(syncPinnedMapPosition);
   }
-  window.addEventListener('scroll', scheduleSyncPinnedMap, { passive: true });
-  window.addEventListener('scrollend', scheduleSyncPinnedMap, { passive: true });
+  window.addEventListener('scroll', handleTripWindowScroll, { passive: true });
+  window.addEventListener('scrollend', handleTripWindowScrollEnd, { passive: true });
+  window.addEventListener('touchstart', handlePointerDownForSnap, { passive: true });
+  window.addEventListener('touchend', handlePointerUpForSnap, { passive: true });
+  window.addEventListener('touchcancel', handlePointerUpForSnap, { passive: true });
+  window.addEventListener('pointerdown', handlePointerDownForSnap, { passive: true });
+  window.addEventListener('pointerup', handlePointerUpForSnap, { passive: true });
+  window.addEventListener('pointercancel', handlePointerUpForSnap, { passive: true });
+  window.addEventListener('wheel', cancelStopAutoSnap, { passive: true });
   window.addEventListener('resize', scheduleSyncPinnedMap, { passive: true });
   window.addEventListener('app:navigation-reveal', scheduleSyncPinnedMap, { passive: true });
   window.addEventListener('app:tab-changed', scheduleSyncPinnedMap, { passive: true });

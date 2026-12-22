@@ -1869,7 +1869,7 @@ body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   width: 100%;
-  padding: 0 0.4rem;
+  padding: 0;
   box-sizing: border-box;
   touch-action: pan-x pan-y;
 }
@@ -1878,7 +1878,7 @@ body {
   .items-compact-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
-    padding: 0 0.55rem;
+    padding: 0;
   }
 }
 
@@ -5591,27 +5591,28 @@ input[type="time"]::-webkit-date-and-time-value {
   overflow-x: clip;
   /* 杜絕跨頁陰影溢出滲透至相鄰頁面 */
   touch-action: pan-x pan-y;
-  contain: layout paint;
+  contain: none;
+  overflow-y: visible;
   transition: none !important;
 }
 
-/* 非當前活動面板在靜止時徹底隱藏, 杜絕次像素邊界殘留與邊緣漏光 */
+/* 非當前活動面板維持預繪製以杜絕滑動時先空白再跳出，僅停用指標互動並由 viewport overflow/contain 隔離 */
 .views-slider-viewport:not(.is-swiping) .view-panel:not(.active-panel) {
-  visibility: hidden !important;
-  opacity: 0 !important;
+  visibility: visible;
+  opacity: 1;
   pointer-events: none !important;
 }
 
 .view-panel.active-panel {
-  visibility: visible !important;
-  opacity: 1 !important;
+  visibility: visible;
+  opacity: 1;
   pointer-events: auto !important;
 }
 
-/* 滑動切換過程中喚醒所有面板, 確保平滑滾動視覺流暢 */
+/* 滑動切換過程中維持全部面板可見 */
 .views-slider-viewport.is-swiping .view-panel {
-  visibility: visible !important;
-  opacity: 1 !important;
+  visibility: visible;
+  opacity: 1;
 }
 
 /* Modal & Action Sheet Background Scroll Lock (彈出選單背景鎖定) */
@@ -7541,7 +7542,106 @@ button *,
 .dock-tab:active,.btn-modal-close:active,#btnToggleInventorySearch:active { transform:scale(.96); }
 .ios-modal-card,.ios-action-sheet { animation-timing-function:var(--motion-ease); }
 .ios-item-card { contain:layout style; }
+.view-panel { contain:none;overflow-y:visible; }
 .views-slider-viewport.is-swiping .ios-item-card { transition:none!important; }
+/* Android / Samsung One UI (S25 FE 120Hz Dynamic AMOLED 2X) 顯示與效能深度最佳化 */
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--android-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--android-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--android-inset-right, 0px));
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+.metric-highlight-number,
+.card-metric-sub,
+.filter-btn-badge,
+.pill-counter,
+.trips-stop-time,
+.trips-subtab-badge,
+.trips-day-count {
+  font-variant-numeric: tabular-nums;
+}
+html.is-android .sticky-header,
+html.is-android .floating-island-dock,
+html.is-android [data-theme="light"] .floating-island-dock,
+html.is-android .ios-modal-card,
+html.is-android .ios-action-sheet,
+html.is-android .category-chip,
+html.is-android .toast-notification,
+html.is-android .botanical-name-btn,
+html.is-android #btnDailySlip.fortune-draw-trigger,
+html.is-android .wp-tile-thumb {
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+html.is-android .ios-app-container {
+  padding-bottom: max(8.4rem, calc(7.6rem + var(--safe-bottom)));
+}
+html.is-android .floating-island-dock {
+  bottom: max(1.1rem, calc(0.72rem + var(--safe-bottom)));
+  background:rgba(30,30,34,.97)!important;
+}
+html.is-android[data-theme="light"] .floating-island-dock,
+html.is-android [data-theme="light"] .floating-island-dock {
+  background:rgba(252,250,246,.98)!important;
+  border-color:rgba(66,55,41,.12)!important;
+  box-shadow:0 6px 20px rgba(42,36,28,.12)!important;
+}
+html.is-android[data-theme="amoled"] .floating-island-dock,
+html.is-android [data-theme="amoled"] .floating-island-dock {
+  background:rgba(12,12,15,.98)!important;
+  border-color:rgba(255,255,255,.11)!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.85)!important;
+}
+html.is-android .fab-add-btn {
+  bottom: calc(6.55rem + var(--safe-bottom));
+  right: max(18px, calc(16px + var(--safe-right)));
+}
+html.is-android .ios-modal-backdrop {
+  padding-top: max(12px, calc(var(--safe-top) + 6px))!important;
+  padding-bottom: max(12px, calc(var(--safe-bottom) + 6px))!important;
+  box-sizing: border-box;
+}
+html.is-android .ios-modal-card {
+  max-height: calc(var(--android-viewport-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 24px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+  will-change: transform, opacity;
+  animation: androidModalIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+html.is-android .ios-modal-backdrop.modal-closing .ios-modal-card {
+  animation: androidModalOut 160ms cubic-bezier(0.4, 0, 1, 1) forwards !important;
+}
+html.is-android .ios-settings-list {
+  transform: translateZ(0);
+  will-change: scroll-position;
+}
+html.is-android .settings-group {
+  contain: layout style;
+}
+@keyframes androidModalIn {
+  from { opacity: 0; transform: translate3d(0, 22px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes androidModalOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 24px, 0); }
+}
+/* 捲動、左右滑動或非當前分頁時暫停背景裝飾動畫，保持高幀率跟手並省電 */
+body.is-scrolling .journal-botanical-svg *,
+body.is-scrolling .botanical-visitor-btn .botanical-visitor-svg,
+body.is-scrolling #btnDailySlip .fortune-trigger-icon *,
+.views-slider-viewport.is-swiping .journal-botanical-svg *,
+.views-slider-viewport.is-swiping .botanical-visitor-btn .botanical-visitor-svg,
+.views-slider-viewport.is-swiping #btnDailySlip .fortune-trigger-icon *,
+.view-panel:not(.active-panel) .journal-botanical-svg *,
+.view-panel:not(.active-panel) .botanical-visitor-btn .botanical-visitor-svg,
+.view-panel:not(.active-panel) #btnDailySlip .fortune-trigger-icon * {
+  animation-play-state:paused!important;
+}
 .ios-modal-backdrop,.ios-action-backdrop { backdrop-filter:none;-webkit-backdrop-filter:none; }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   .floating-island-dock { background:rgba(35,35,39,.9);backdrop-filter:blur(var(--glass-blur)) saturate(135%);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(135%);border:1px solid rgba(180,180,190,.22); }

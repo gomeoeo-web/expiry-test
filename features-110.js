@@ -41,7 +41,7 @@ window.installExpiry110 = function (app) {
   }
   function editProfile(backToShared=false) {
     let avatar=validAvatar(editorProfile?.avatar)?editorProfile.avatar:'',loading=false;
-    open('共享空間編輯人',`<p>設定此裝置的編輯人。編輯共享物品時會記錄名稱、頭像與時間。</p><div id="sharedProfilePreview" class="shared-profile-preview"></div><label>編輯人名稱<input id="sharedProfileName" maxlength="30" placeholder="例如：小明" value="${esc(editorProfile?.name||'')}"></label><label>頭像<input id="sharedProfileAvatar" type="file" accept="image/png,image/jpeg,image/webp"></label><div class="feature-actions">${button('sharedProfileRemove','移除頭像')}${button('sharedProfileSave','儲存')}${button('sharedProfileCancel','取消')}</div>`,'sharedProfile');
+    open('共享空間編輯人',`<p>設定此裝置的編輯人。編輯共享物品時會記錄名稱、頭像與時間。</p><div id="sharedProfilePreview" class="shared-profile-preview"></div><label>編輯人名稱<input id="sharedProfileName" maxlength="30" placeholder="例如：小明" value="${esc(editorProfile?.name||'')}"></label><label>頭像<input id="sharedProfileAvatar" type="file" accept="image/png,image/jpeg,image/webp"><span id="sharedProfileUploadStatus" class="upload-status-text" hidden>上傳中…</span></label><div class="feature-actions">${button('sharedProfileRemove','移除頭像')}${button('sharedProfileSave','儲存')}${button('sharedProfileCancel','取消')}</div>`,'sharedProfile');
     const preview=()=>{$('sharedProfilePreview').replaceChildren(editorAvatar({name:$('sharedProfileName').value||'人',avatar}));};preview();
     $('sharedProfileName').oninput=preview;
     $('sharedProfileRemove').onclick=()=>{avatar='';$('sharedProfileAvatar').value='';preview();};
@@ -49,11 +49,12 @@ window.installExpiry110 = function (app) {
       const input=$('sharedProfileAvatar'),file=input.files[0];if(!file)return;
       if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)throw new Error('請選擇 5 MB 以下的 PNG、JPEG 或 WebP 圖片');
       loading=true;$('sharedProfileSave').disabled=true;$('sharedProfileRemove').disabled=true;
+      $('sharedProfilePreview')?.classList.add('is-uploading');if($('sharedProfileUploadStatus'))$('sharedProfileUploadStatus').hidden=false;
       const url=URL.createObjectURL(file);
-      try {const image=new Image();image.src=url;await image.decode();if(!input.isConnected)return;
+      try {await new Promise(r=>requestAnimationFrame(r));const image=new Image();image.src=url;await image.decode();if(!input.isConnected)return;
         const canvas=document.createElement('canvas');canvas.width=canvas.height=96;const size=Math.min(image.naturalWidth,image.naturalHeight);
         canvas.getContext('2d').drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)/2,size,size,0,0,96,96);avatar=canvas.toDataURL('image/jpeg',.8);preview();
-      }finally{URL.revokeObjectURL(url);loading=false;if(input.isConnected){$('sharedProfileSave').disabled=false;$('sharedProfileRemove').disabled=false;}}
+      }finally{URL.revokeObjectURL(url);loading=false;if(input.isConnected){$('sharedProfileSave').disabled=false;$('sharedProfileRemove').disabled=false;$('sharedProfilePreview')?.classList.remove('is-uploading');if($('sharedProfileUploadStatus'))$('sharedProfileUploadStatus').hidden=true;}}
     });
     $('sharedProfileSave').onclick=caught(()=>{
       if(loading)return;const name=$('sharedProfileName').value.trim();if(!name)throw new Error('請填寫編輯人名稱');
@@ -67,6 +68,67 @@ window.installExpiry110 = function (app) {
   const SHARED_DATA='lifespan_shared_data_v1_', SHARED_UI='lifespan_shared_ui_v1';
   const SHARED_SETTINGS=[...L.SETTINGS.filter(key=>/categories|category_overrides/.test(key)),L.BOARD_SETTING_KEY];
   const SYNC_ENDPOINT='https://expiry-ai.gomeoeo.workers.dev';
+  const largeStore=(()=>{
+    const DB_NAME='lifespan_large_store_v1', STORE='kv';
+    let dbPromise=null;
+    function withTimeout(promise,ms,fallback) {
+      let timer;
+      return Promise.race([
+        promise.finally(()=>clearTimeout(timer)),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(fallback),ms);})
+      ]);
+    }
+    function openDb() {
+      if(dbPromise)return dbPromise;
+      if(typeof indexedDB==='undefined')return Promise.resolve(null);
+      dbPromise=withTimeout(new Promise(resolve=>{
+        try {
+          const req=indexedDB.open(DB_NAME,1);
+          req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE);};
+          req.onsuccess=()=>resolve(req.result);
+          req.onerror=()=>{dbPromise=null;resolve(null);};
+          req.onblocked=()=>{dbPromise=null;resolve(null);};
+        } catch {dbPromise=null;resolve(null);}
+      }),3000,null);
+      return dbPromise;
+    }
+    async function get(key) {
+      const db=await openDb();if(!db)return null;
+      return withTimeout(new Promise(resolve=>{
+        try {
+          const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).get(key);
+          req.onsuccess=()=>resolve(req.result??null);
+          req.onerror=()=>resolve(null);
+          tx.onabort=()=>resolve(null);
+        } catch {resolve(null);}
+      }),3000,null);
+    }
+    async function set(key,value) {
+      const db=await openDb();if(!db)return false;
+      return withTimeout(new Promise(resolve=>{
+        try {
+          const tx=db.transaction(STORE,'readwrite');
+          tx.objectStore(STORE).put(value,key);
+          tx.oncomplete=()=>resolve(true);
+          tx.onerror=()=>resolve(false);
+          tx.onabort=()=>resolve(false);
+        } catch {resolve(false);}
+      }),4000,false);
+    }
+    async function delPrefixes(prefixes) {
+      const db=await openDb();if(!db)return;
+      await withTimeout(new Promise(resolve=>{
+        try {
+          const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),req=store.getAllKeys();
+          req.onsuccess=()=>{for(const k of req.result||[])if(typeof k==='string'&&prefixes.some(p=>k.startsWith(p)))store.delete(k);};
+          tx.oncomplete=()=>resolve();
+          tx.onerror=()=>resolve();
+          tx.onabort=()=>resolve();
+        } catch {resolve();}
+      }),3000,undefined);
+    }
+    return {get,set,delPrefixes,available:typeof indexedDB!=='undefined'};
+  })();
   let shopping=read(SHOP,[]), connection=loadConnection(), busy=false, conflict=null, applying=false;
   let generation=0, dialogPurpose='', importData=null, syncTimer;
   let liveSocket=null,liveKey='',liveRetryTimer,liveHeartbeatTimer,livePongTimer,liveAttempts=0,liveRevision=0,liveBlockedKey='';
@@ -75,10 +137,48 @@ window.installExpiry110 = function (app) {
   let sharedData=emptyShared();
   const SHARED_BASE='lifespan_shared_base_v1_';
   let sharedBase=connection?read(SHARED_BASE+connection.id,null):null;
+  let hasLocalSharedCache=false;
   if(connection) {
-    try {const cached=read(SHARED_DATA+connection.id,null);if(!cached)throw new Error('缺少快取');sharedData=L.validateSnapshot(cached);}
-    catch {connection.needsRead=true;connection.dirty=false;}
+    const cached=read(SHARED_DATA+connection.id,null);
+    if(cached) {
+      try {sharedData=L.validateSnapshot(cached);hasLocalSharedCache=true;}
+      catch {hasLocalSharedCache=false;}
+    }
+    if(!hasLocalSharedCache&&!largeStore.available){connection.needsRead=true;connection.dirty=false;}
   }
+  const idbReady=(async()=>{
+    try {
+      const legacyRecovery=localStorage.getItem(RECOVERY);
+      if(legacyRecovery){
+        const parsed=JSON.parse(legacyRecovery);
+        if(await largeStore.set(RECOVERY,parsed))localStorage.removeItem(RECOVERY);
+      }
+    } catch {try{localStorage.removeItem(RECOVERY);}catch{}}
+    if(!connection||!largeStore.available)return;
+    const roomId=connection.id, dataKey=SHARED_DATA+roomId, baseKey=SHARED_BASE+roomId;
+    if(hasLocalSharedCache) {
+      const okData=await largeStore.set(dataKey,sharedData);
+      if(okData)try{localStorage.removeItem(dataKey);}catch{}
+      if(sharedBase){
+        const okBase=await largeStore.set(baseKey,sharedBase);
+        if(okBase)try{localStorage.removeItem(baseKey);}catch{}
+      }
+      return;
+    }
+    const idbData=await largeStore.get(dataKey);
+    const idbBase=await largeStore.get(baseKey);
+    if(!connection||connection.id!==roomId)return;
+    if(idbData) {
+      try {
+        sharedData=L.validateSnapshot(idbData);
+        if(idbBase){try{sharedBase=L.validateSnapshot(idbBase);}catch{sharedBase=null;}}
+        if(!sharedBase&&!connection.dirty&&!connection.needsRead)sharedBase=structuredClone(sharedData);
+        cleanupSharedDeleted();backfillCachedEditors();refresh();
+        return;
+      } catch {}
+    }
+    connection.needsRead=true;connection.dirty=false;
+  })();
   let sharedUI=read(SHARED_UI,{filter:'active',sort:'expiry',view:'cards'}), sharedSearch='', sharedPillFilter='all';
   sharedUI.sort={expiry:'expiry_asc',name:'name_asc',newest:'created_desc'}[sharedUI.sort]||sharedUI.sort||'expiry_asc';
   sharedUI.filter='active';sharedUI.view='cards';
@@ -90,10 +190,17 @@ window.installExpiry110 = function (app) {
     const saved=legacy?.token?legacy:(legacy?.id&&session?.id===legacy.id?session:null);if(!saved?.token)return null;
     localStorage.setItem(SYNC,JSON.stringify(saved));sessionStorage.setItem(SYNC,JSON.stringify(saved));return saved;
   }
-  if(connection&&!connection.dirty&&!connection.needsRead)sharedBase=structuredClone(sharedData);
+  if(connection&&hasLocalSharedCache&&!connection.dirty&&!connection.needsRead)sharedBase=structuredClone(sharedData);
   function rememberSharedBase(data) {
     const next=L.validateSnapshot(data);
-    localStorage.setItem(SHARED_BASE+connection.id,JSON.stringify(next));sharedBase=next;
+    sharedBase=next;
+    if(!connection)return;
+    const baseKey=SHARED_BASE+connection.id;
+    if(largeStore.available) {
+      largeStore.set(baseKey,next).then(ok=>{if(ok)try{localStorage.removeItem(baseKey);}catch{}});
+    } else {
+      try{localStorage.setItem(baseKey,JSON.stringify(next));}catch{}
+    }
   }
   function persistConnection() {
     if(connection){localStorage.setItem(SYNC,JSON.stringify(connection));sessionStorage.setItem(SYNC,JSON.stringify(connection));}
@@ -106,7 +213,9 @@ window.installExpiry110 = function (app) {
     sharedSearch='';sharedPillFilter='all';liveBlockedKey='';syncRetryCount=0;
     editorRoom=null;editorRecord=null;
     const keys=Object.keys(localStorage).filter(key=>key.startsWith(SHARED_DATA)||key.startsWith(SHARED_BASE)||key===SHARED_UI);
-    keys.forEach(key=>localStorage.removeItem(key));persistConnection();
+    keys.forEach(key=>localStorage.removeItem(key));
+    largeStore.delPrefixes([SHARED_DATA,SHARED_BASE]);
+    persistConnection();
     const search=$('sharedSearch');if(search)search.value='';
     if(app.editorScope()==='shared')app.closeEditor();
     if(app.sheetScope()==='shared')app.closeSheet();
@@ -124,10 +233,33 @@ window.installExpiry110 = function (app) {
     const settings={}; for(const key of L.SETTINGS) {const value=localStorage.getItem(key);if(value!==null)settings[key]=value;}
     return {schemaVersion:1,version:'2.0.1',exportedAt:Date.now(),...app.data(),shoppingList:shopping,settings};
   }
-  async function normalizeSnapshotImages(source,{strict=true}={}) {
+  function canvasHasTransparency(ctx,w,h) {
+    try {
+      const pixels=ctx.getImageData(0,0,w,h).data;
+      const step=Math.max(4,Math.floor(pixels.length/4096)*4);
+      for(let i=3;i<pixels.length;i+=step)if(pixels[i]<250)return true;
+      return false;
+    } catch {return true;}
+  }
+  function encodeOptimizedImage(canvas,ctx,quality=0.82) {
+    if(canvasHasTransparency(ctx,canvas.width,canvas.height)){
+      try {
+        const webp=canvas.toDataURL('image/webp',quality);
+        if(/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(webp)){
+          const png=canvas.toDataURL('image/png');
+          return webp.length<png.length?webp:png;
+        }
+      } catch {}
+      return canvas.toDataURL('image/png');
+    }
+    return canvas.toDataURL('image/jpeg',quality);
+  }
+  async function normalizeSnapshotImages(source,{strict=true,maxSide=512,quality=0.82}={}) {
     if(!source||typeof source!=='object')return {data:source,droppedImages:0};
     const data=structuredClone(source);
     const lists=Array.isArray(data)?[data]:L.COLLECTIONS.map(key=>Array.isArray(data[key])?data[key]:[]);
+    const pngLimit=maxSide<=256?28000:45000;
+    const jpegLimit=maxSide<=256?60000:120000;
     let droppedImages=0;
     for(const list of lists)for(const item of list) {
       if(!item||typeof item!=='object'||!item.image)continue;
@@ -135,11 +267,15 @@ window.installExpiry110 = function (app) {
         if(strict)throw new Error('「'+(item.name||'物品')+'」的照片無法同步，請重新選取照片');
         continue;
       }
-      if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.image))continue;
+      const isLargePng=/^data:image\/png;base64,/i.test(item.image)&&item.image.length>pngLimit;
+      const isLargeJpeg=/^data:image\/jpe?g;base64,/i.test(item.image)&&item.image.length>jpegLimit;
+      const isLargeWebp=/^data:image\/webp;base64,/i.test(item.image)&&item.image.length>jpegLimit;
+      const isOversized=isLargePng||isLargeJpeg||isLargeWebp;
+      if(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.image)&&!isOversized)continue;
       const trimmed=item.image.trim();
       if(!trimmed){item.image=null;continue;}
       const base64Match=trimmed.match(/^data:image\/(jpg|jpeg|png|webp)(?:;[^;,]+)*;base64,([\s\S]+)$/i);
-      if(base64Match){
+      if(base64Match&&!isOversized){
         const mime=base64Match[1].toLowerCase()==='jpg'?'jpeg':base64Match[1].toLowerCase();
         const cleaned=base64Match[2].replace(/\s+/g,'');
         if(/^[A-Za-z0-9+/=]+$/.test(cleaned)){item.image=`data:image/${mime};base64,${cleaned}`;continue;}
@@ -160,11 +296,14 @@ window.installExpiry110 = function (app) {
         const width=image.naturalWidth||image.width||(isSvg?256:0);
         const height=image.naturalHeight||image.height||(isSvg?256:0);
         if(!width||!height)throw new Error('「'+(item.name||'物品')+'」的照片尺寸不正確');
-        const ratio=Math.min(1,2048/width,2048/height),canvas=document.createElement('canvas');
+        const ratio=Math.min(1,maxSide/width,maxSide/height),canvas=document.createElement('canvas');
         canvas.width=Math.max(1,Math.round(width*ratio));canvas.height=Math.max(1,Math.round(height*ratio));
-        canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
-        item.image=canvas.toDataURL('image/png');
+        const ctx=canvas.getContext('2d');
+        ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        const optimized=encodeOptimizedImage(canvas,ctx,quality);
+        if(!isOversized||optimized.length<trimmed.length)item.image=optimized;
       } catch(error) {
+        if(isOversized)continue;
         if(strict)throw error;
         item.image=null;
         droppedImages++;
@@ -173,7 +312,7 @@ window.installExpiry110 = function (app) {
     return {data,droppedImages};
   }
   async function sharedSnapshot(source=sharedData) {
-    const {data}=await normalizeSnapshotImages(source,{strict:true});
+    const {data}=await normalizeSnapshotImages(source,{strict:true,maxSide:256,quality:0.78});
     data.settings=Object.fromEntries(Object.entries(data.settings).filter(([key])=>SHARED_SETTINGS.includes(key)));
     data.settings[L.BOARD_SETTING_KEY]=L.packBoardSetting(data.boardMessages||[],data.sharedGarden||null);
     return L.validateSnapshot(data);
@@ -193,6 +332,28 @@ window.installExpiry110 = function (app) {
     let writable;
     try {
       const rawData=snapshot(), name='期效管家備份_'+app.today()+'.json';
+      const plugin=window.Capacitor?.Plugins?.ExpiryWidget;
+      const isNative=!!(window.Capacitor&&(typeof window.Capacitor.isNativePlatform==='function'?window.Capacitor.isNativePlatform():false));
+      if(isNative||typeof plugin?.exportBackupFile==='function') {
+        const data=(await normalizeSnapshotImages(rawData,{strict:false})).data;
+        const jsonText=JSON.stringify(data,null,2);
+        if(typeof plugin?.exportBackupFile==='function') {
+          const res=await plugin.exportBackupFile({fileName:name,content:jsonText});
+          recordBackup(Date.now());
+          const savedLocation=res?.location||('下載/期效管家/'+name);
+          const shareBtn=typeof plugin?.shareBackupFile==='function'?button('backupShareNative','分享 / 另存備份檔'):'';
+          open('備份已儲存',`<p>備份檔案已儲存至「${esc(savedLocation)}」。</p><p>上次備份時間已更新。若要傳送到其他裝置或雲端，也可點擊下方分享。</p><div class="feature-actions">${shareBtn}${button('backupDoneClose','完成')}</div>`,'backupDoneClose');
+          $('backupDoneClose').onclick=()=>dialog.close();
+          if($('backupShareNative'))$('backupShareNative').onclick=caught(async()=>{await plugin.shareBackupFile({fileName:name,content:jsonText,title:'分享期效管家備份'});});
+          return;
+        }
+        downloadable(data,name);
+        open('確認備份已儲存',`<p>請先確認「${esc(name)}」已成功下載並儲存在裝置上。</p><p>若裝置無法直接下載，也可點擊「複製備份內容」貼到記事本保存。</p><div class="feature-actions">${button('backupCopyJson','複製備份內容')}${button('backupNotSaved','尚未儲存')}${button('backupSaved','已確認儲存')}</div>`,'backupSaved');
+        $('backupCopyJson').onclick=caught(async()=>{await navigator.clipboard.writeText(jsonText);app.toast('已複製備份 JSON 內容');});
+        $('backupNotSaved').onclick=()=>dialog.close();
+        $('backupSaved').onclick=()=>{recordBackup(Date.now());dialog.close();};
+        return;
+      }
       if(typeof window.showSaveFilePicker==='function') {
         const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'JSON 備份檔案',accept:{'application/json':['.json']}}]});
         const data=(await normalizeSnapshotImages(rawData,{strict:false})).data;
@@ -217,17 +378,49 @@ window.installExpiry110 = function (app) {
     const before=snapshot(), stored={};
     const keys=[...L.SETTINGS,'lifespan_tracker_ios_v10','lifespan_archive_items_v1','lifespan_recently_deleted_v1',SHOP];
     for(const key of keys)stored[key]=localStorage.getItem(key);
+    // Free legacy localStorage recovery/shared caches before writing local items.
+    try{localStorage.removeItem(RECOVERY);}catch{}
+    if(recovery)await largeStore.set(RECOVERY,before);
+    const writeLocal=target=>{
+      for(const key of L.SETTINGS){if(target.settings[key]!=null)localStorage.setItem(key,target.settings[key]);else localStorage.removeItem(key);}
+      localStorage.setItem('lifespan_tracker_ios_v10',JSON.stringify(target.items));
+      localStorage.setItem('lifespan_archive_items_v1',JSON.stringify(target.archivedItems));
+      localStorage.setItem('lifespan_recently_deleted_v1',JSON.stringify(target.recentlyDeletedItems));
+      localStorage.setItem(SHOP,JSON.stringify(target.shoppingList));
+    };
+    const rollback=()=>{for(const [key,value] of Object.entries(stored)){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}};
     // Write everything before touching in-memory data. Roll back on quota errors.
-    if(recovery)localStorage.setItem(RECOVERY,JSON.stringify(before));
     try {
-      for(const key of L.SETTINGS){if(data.settings[key]!=null)localStorage.setItem(key,data.settings[key]);else localStorage.removeItem(key);}
-      localStorage.setItem('lifespan_tracker_ios_v10',JSON.stringify(data.items));
-      localStorage.setItem('lifespan_archive_items_v1',JSON.stringify(data.archivedItems));
-      localStorage.setItem('lifespan_recently_deleted_v1',JSON.stringify(data.recentlyDeletedItems));
-      localStorage.setItem(SHOP,JSON.stringify(data.shoppingList));
-    } catch(error) {
-      for(const [key,value] of Object.entries(stored)) {if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}
-      throw new Error('儲存空間不足，原有資料已保留');
+      writeLocal(data);
+    } catch {
+      // Evict any legacy shared caches still in localStorage (already stored in IndexedDB) and retry.
+      if(largeStore.available) {
+        if(connection&&sharedData)await largeStore.set(SHARED_DATA+connection.id,sharedData);
+        if(connection&&sharedBase)await largeStore.set(SHARED_BASE+connection.id,sharedBase);
+        for(const k of Object.keys(localStorage))if(k.startsWith(SHARED_DATA)||k.startsWith(SHARED_BASE)||k===RECOVERY||k==='trips_route_cache_v1'||k==='trips_place_cache_v1')try{localStorage.removeItem(k);}catch{}
+      }
+      try {
+        writeLocal(data);
+      } catch {
+        try {
+          data=L.validateSnapshot((await normalizeSnapshotImages(data,{strict:false,maxSide:256,quality:0.72})).data);
+          writeLocal(data);
+        } catch {
+          const offloaded=typeof window.__offloadLocalImagesForStorage==='function'?window.__offloadLocalImagesForStorage(data):null;
+          if(offloaded) {
+            try {
+              writeLocal(offloaded.compactData);
+              await offloaded.persistImages();
+            } catch {
+              rollback();
+              throw new Error('儲存空間不足，原有資料已保留');
+            }
+          } else {
+            rollback();
+            throw new Error('儲存空間不足，原有資料已保留');
+          }
+        }
+      }
     }
     applying=true;
     try { shopping=data.shoppingList;app.replace(data);app.render(); }
@@ -266,6 +459,7 @@ window.installExpiry110 = function (app) {
     cleanupFeature();
     dialogPurpose=purpose;dialog.dataset.purpose=purpose;titleEl.textContent=title;bodyEl.innerHTML=html;$('featureDialogError').textContent='';
     if(wasOpen&&prevPurpose&&prevPurpose!==purpose&&bodyEl){
+      const skipBodySwap=prevPurpose==='dailySlipDraw'&&purpose==='dailySlip';
       const isBack=(
         ((prevPurpose==='botanicalSpecimen'||prevPurpose==='visitorSpecimen')&&purpose==='botanicalDetail')||
         (prevPurpose==='sharedGardenSpecimen'&&purpose==='sharedGarden')||
@@ -277,8 +471,10 @@ window.installExpiry110 = function (app) {
       bodyEl.classList.remove('is-view-forward','is-view-back');
       titleEl.classList.remove('is-title-swap');
       void bodyEl.offsetWidth;
-      bodyEl.classList.add(isBack?'is-view-back':'is-view-forward');
-      titleEl.classList.add('is-title-swap');
+      if(!skipBodySwap){
+        bodyEl.classList.add(isBack?'is-view-back':'is-view-forward');
+        titleEl.classList.add('is-title-swap');
+      }
     } else if(bodyEl){
       bodyEl.classList.remove('is-view-forward','is-view-back');
       titleEl.classList.remove('is-title-swap');
@@ -381,21 +577,32 @@ window.installExpiry110 = function (app) {
     if(applying)return;
     refresh();
   }
-  function applySharedSnapshot(data,{dirty=false}={}) {
+  function applySharedSnapshot(data,{dirty=false,fromRemote=false}={}) {
     if(!connection)throw new Error('請先建立或加入共享空間');
     const next=L.validateSnapshot(data);
-    if(pruneSharedDeleted(next))dirty=true;
-    if(backfillSharedEditors(next))dirty=true;
+    if(pruneSharedDeleted(next)&&!fromRemote)dirty=true;
+    if(backfillSharedEditors(next)&&!fromRemote)dirty=true;
     next.settings=Object.fromEntries(Object.entries(next.settings).filter(([key])=>SHARED_SETTINGS.includes(key)));
-    const dataKey=SHARED_DATA+connection.id,previous=localStorage.getItem(dataKey);let wrote=false;
-    try {
-      if(dirty&&sharedBase)localStorage.setItem(SHARED_BASE+connection.id,JSON.stringify(sharedBase));
-      localStorage.setItem(dataKey,JSON.stringify(next));
-      wrote=true;
-      if(dirty){localStorage.setItem(SYNC,JSON.stringify({...connection,dirty:true}));sessionStorage.setItem(SYNC,JSON.stringify({...connection,dirty:true}));}
-    } catch {
-      if(wrote){if(previous===null)localStorage.removeItem(dataKey);else localStorage.setItem(dataKey,previous);}
-      throw new Error('儲存空間不足，共享變更未儲存');
+    const dataKey=SHARED_DATA+connection.id, baseKey=SHARED_BASE+connection.id;
+    if(largeStore.available) {
+      try {
+        if(dirty){localStorage.setItem(SYNC,JSON.stringify({...connection,dirty:true}));sessionStorage.setItem(SYNC,JSON.stringify({...connection,dirty:true}));}
+      } catch {
+        throw new Error('儲存空間不足，共享變更未儲存');
+      }
+      largeStore.set(dataKey,next).then(ok=>{if(ok)try{localStorage.removeItem(dataKey);}catch{}});
+      if(dirty&&sharedBase)largeStore.set(baseKey,sharedBase).then(ok=>{if(ok)try{localStorage.removeItem(baseKey);}catch{}});
+    } else {
+      const previous=localStorage.getItem(dataKey);let wrote=false;
+      try {
+        if(dirty&&sharedBase)localStorage.setItem(baseKey,JSON.stringify(sharedBase));
+        localStorage.setItem(dataKey,JSON.stringify(next));
+        wrote=true;
+        if(dirty){localStorage.setItem(SYNC,JSON.stringify({...connection,dirty:true}));sessionStorage.setItem(SYNC,JSON.stringify({...connection,dirty:true}));}
+      } catch {
+        if(wrote){if(previous===null)localStorage.removeItem(dataKey);else localStorage.setItem(dataKey,previous);}
+        throw new Error('儲存空間不足，共享變更未儲存');
+      }
     }
     if(editorRoom===connection&&editorRecord){
       const canonical=next.items.find(item=>item.id===editorRecord.id);
@@ -584,6 +791,18 @@ window.installExpiry110 = function (app) {
   }
   let syncFlight=null;
   let syncRetryCount=0;
+  let manualSyncRequested=false;
+  function updateSharedSyncUi() {
+    const btn=$('sharedLiveSyncNow'), label=$('sharedLiveSyncLabel');
+    const syncing=!!(busy||syncFlight);
+    if(btn)btn.disabled=syncing;
+    if(label)label.textContent=syncing?'同步中…':'立即同步';
+  }
+  function showSharedSyncError(message) {
+    if(dialog.open&&dialogPurpose==='sharedSettings'&&$('featureDialogError')) {
+      $('featureDialogError').textContent=message||'';
+    }
+  }
   function retryPendingSync(current) {
     if(connection!==current||conflict||liveBlockedKey===liveIdentity()||!navigator.onLine||(!current.dirty&&liveRevision<=current.revision))return;
     const delay=Math.max(Math.min(300000,1000*2**Math.min(syncRetryCount++,9)),(current.retryAfter||0)-Date.now());
@@ -635,19 +854,39 @@ window.installExpiry110 = function (app) {
     };
   }
   function sync(manual=false) {
-    if(syncFlight)return syncFlight;
+    if(manual)manualSyncRequested=true;
+    if(syncFlight){
+      updateSharedSyncUi();
+      if(manual)app.toast('正在同步中，請稍候');
+      return syncFlight;
+    }
     syncFlight=performSync(manual).finally(()=>{
       syncFlight=null;
+      manualSyncRequested=false;
+      updateSharedSyncUi();
       if(connection&&!conflict&&!(connection.retryAfter>Date.now())&&['已同步','本機變更待同步'].includes(connection.status)&&liveRevision>connection.revision){clearTimeout(syncTimer);syncTimer=setTimeout(()=>sync(false),250);}
-    });return syncFlight;
+    });
+    updateSharedSyncUi();
+    return syncFlight;
   }
   async function performSync(manual=false) {
+    const isManual=()=>manual||manualSyncRequested;
+    await idbReady;
     cleanupSharedDeleted();
-    if(!connection){if(manual)app.toast('請先在共享空間頁建立或加入空間');return;}
-    if(connection.retryAfter>Date.now()){retryPendingSync(connection);if(manual)app.toast('同步暫停，請稍後再試');return;}
-    if(busy)return;if(conflict){if(manual)showConflict();return;}
-    if(!navigator.onLine){connection.status='離線，變更已保存在本機';persistConnection();refresh();return;}
-    busy=true;const current=connection;let again=false;current.status='同步中';refresh();
+    if(!connection){if(isManual()){showSharedSyncError('請先建立或加入共享空間');app.toast('請先在共享空間頁建立或加入空間');}return;}
+    if(connection.retryAfter>Date.now()){
+      retryPendingSync(connection);
+      if(isManual()){
+        const waitSec=Math.max(1,Math.ceil((connection.retryAfter-Date.now())/1000));
+        const msg=`同步暫停中，請約 ${waitSec} 秒後再試`;
+        showSharedSyncError(msg);app.toast(msg);
+      }
+      return;
+    }
+    if(busy){if(isManual())app.toast('正在同步中，請稍候');return;}
+    if(conflict){if(isManual())showConflict();return;}
+    if(!navigator.onLine){connection.status='離線，變更已保存在本機';persistConnection();refresh();if(isManual()){showSharedSyncError(connection.status);app.toast(connection.status);}return;}
+    busy=true;const current=connection;let again=false;current.status='同步中';updateSharedSyncUi();refresh();
     try {
       for(let attempt=0;attempt<3;attempt++) {
       const version=generation;
@@ -661,20 +900,22 @@ window.installExpiry110 = function (app) {
         again=true;continue;
       }
       if(payload){
-        current.revision=result.revision;rememberSharedBase(result.snapshot||payload.snapshot);
-        if(generation===version){current.dirty=false;if(result.snapshot)applySharedSnapshot(result.snapshot);}
+        current.revision=result.revision;liveRevision=result.revision;rememberSharedBase(result.snapshot||payload.snapshot);
+        if(generation===version){current.dirty=false;if(result.snapshot)applySharedSnapshot(result.snapshot,{fromRemote:true});}
       }
       else if(result.snapshot&&(result.revision!==current.revision||current.needsRead)) {
-        rememberSharedBase(result.snapshot);applySharedSnapshot(result.snapshot);current.revision=result.revision;current.needsRead=false;
+        current.revision=result.revision;current.needsRead=false;liveRevision=result.revision;
+        rememberSharedBase(result.snapshot);applySharedSnapshot(result.snapshot,{fromRemote:true});
       } else if(!result.snapshot&&current.revision>0)throw new Error('共享空間已刪除，請中斷後重新建立');
+      else if(result.snapshot&&Number.isSafeInteger(result.revision)){liveRevision=result.revision;}
       again=current.dirty;
       if(again)continue;
       break;
       }
-      current.status=current.dirty?'本機變更待同步':'已同步';current.lastSyncedAt=Date.now();if(manual)app.toast(current.status);
+      current.status=current.dirty?'本機變更待同步':'已同步';current.lastSyncedAt=Date.now();showSharedSyncError('');if(isManual())app.toast(current.status);
       syncRetryCount=0;
-    } catch(error) {again=false;if(connection===current)current.status=error.message+'；本機資料保留';if(manual||current.dirty)app.toast(error.message);if(![400,401,403,404,410,413,415].includes(error.status))retryPendingSync(current);}
-    finally {busy=false;if(connection===current){persistConnection();if(again&&!conflict){clearTimeout(syncTimer);syncTimer=setTimeout(()=>sync(false),250);}}refresh();}
+    } catch(error) {again=false;if(connection===current)current.status=error.message+'；本機資料保留';if(isManual())showSharedSyncError(error.message);if(isManual()||current.dirty)app.toast(error.message);if(![400,401,403,404,410,413,415].includes(error.status))retryPendingSync(current);}
+    finally {busy=false;if(connection===current){persistConnection();if(again&&!conflict){clearTimeout(syncTimer);syncTimer=setTimeout(()=>sync(false),250);}}updateSharedSyncUi();refresh();}
   }
   function showConflict() {
     const remote=conflict;if(!remote?.snapshot){app.toast('同步衝突，請稍後再試');return;}
@@ -690,6 +931,7 @@ window.installExpiry110 = function (app) {
   function sheet(item) {
     if(!item)return;
     $('btnSheetAddShared').hidden=app.sheetScope()==='shared';
+    if($('btnSheetAddLocal'))$('btnSheetAddLocal').hidden=app.sheetScope()!=='shared';
     $('btnSheetPending').hidden=app.sheetScope()==='shared';
     const useBtn=$('btnSheetUseToday');
     if(useBtn){
@@ -753,6 +995,58 @@ window.installExpiry110 = function (app) {
     } catch(error){app.toast(error.message);}
     finally {addingToShared=false;$('btnSheetAddShared').disabled=false;}
   };
+  let addingToLocal=false;
+  const SHARED_ONLY_FIELDS=['claimedBy','claimedAt','createdBy','createdByAt','lastEditedBy','lastEditedAt','lastOperation','lastOperationAt','lastOperationBy'];
+  async function copySharedItemsToLocal(sourceItems) {
+    if(!Array.isArray(sourceItems)||!sourceItems.length)throw new Error('共享空間目前沒有可加入的物品');
+    const localSnap=snapshot();
+    const localCats=structuredClone(app.categories());
+    const sharedCats=sharedCategories();
+    const customKey='lifespan_tracker_custom_categories_v1';
+    let customCats={};
+    try {customCats=JSON.parse(localSnap.settings[customKey]||'{}');}catch {customCats={};}
+    let customChanged=false;
+    const matchedCatBySignature=new Map();
+    for(const [id,val] of Object.entries(localCats))matchedCatBySignature.set(JSON.stringify(val),id);
+    const now=Date.now();
+    for(let i=sourceItems.length-1;i>=0;i--) {
+      const source=sourceItems[i];
+      if(!source||typeof source!=='object')continue;
+      const copy=structuredClone(source);
+      for(const k of SHARED_ONLY_FIELDS)delete copy[k];
+      copy.id=crypto.randomUUID();
+      copy.createdAt=copy.updatedAt=now;
+      const cat=structuredClone(sharedCats[source.category]||{label:'其他',emoji:'📦',items:[]});
+      const existing=localCats[copy.category];
+      if(!existing||JSON.stringify(existing)!==JSON.stringify(cat)) {
+        const sig=JSON.stringify(cat);
+        if(matchedCatBySignature.has(sig)) {
+          copy.category=matchedCatBySignature.get(sig);
+        } else {
+          const id='local_'+crypto.randomUUID();
+          customCats[id]=cat;
+          localCats[id]=cat;
+          matchedCatBySignature.set(sig,id);
+          copy.category=id;
+          customChanged=true;
+        }
+      }
+      localSnap.items.unshift(copy);
+    }
+    if(customChanged)localSnap.settings[customKey]=JSON.stringify(customCats);
+    await applySnapshot(localSnap,{recovery:false});
+    changed();
+  }
+  if($('btnSheetAddLocal'))$('btnSheetAddLocal').onclick=async()=>{
+    if(addingToLocal||app.sheetScope()!=='shared')return;
+    const source=sharedData.items.find(item=>item.id===app.activeId());if(!source)return;
+    addingToLocal=true;$('btnSheetAddLocal').disabled=true;
+    try {
+      await copySharedItemsToLocal([source]);
+      app.closeSheet();app.toast('已加入本機物品，共享物品保留');
+    } catch(error){app.toast(error.message);}
+    finally {addingToLocal=false;$('btnSheetAddLocal').disabled=false;}
+  };
   function sharedCategories() {
     const cats=structuredClone(window.DEFAULT_CATEGORIES||{other:{label:'其他'}});
     for(const key of SHARED_SETTINGS) {
@@ -813,19 +1107,34 @@ window.installExpiry110 = function (app) {
       return row.outerHTML;
     };
     const manage=settingsRow('btnOpenArchive','sharedSpaceManage','設定共享空間','管理共享空間與邀請碼',sharedSettings.querySelector('svg').outerHTML);
+    const copyAllLocal=settingsRow('btnOpenArchive','sharedCopyAllToLocal','全部加入本機物品',sharedData.items.length?`將共享空間的 ${sharedData.items.length} 項物品複製到本機（共享物品保留）`:'共享空間目前沒有物品','<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V9M6 15l6-6 6 6M4 7V3h16v4"/></svg>');
     const archive=settingsRow('btnOpenArchive','sharedArchivedRecords','已封存共享空間物品','永久封存不刪除，隨時可解除封存');
     const deleted=settingsRow('btnOpenRecentlyDeleted','sharedDeletedRecords','最近刪除共享空間物品','保留 7 天內刪除之物品，7 天後自動清除');
     const profile=settingsRow('sharedEditorProfileSettings','sharedEditorProfile','共享空間編輯人',editorProfile?.name||'自訂編輯人名稱與頭像',editorAvatar(editorProfile).outerHTML);
     const members=settingsRow('btnOpenArchive','sharedMembers','查看共享空間成員','查看成員與編輯人資訊','<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M21 21v-3a6 6 0 0 0-4-5.65"/></svg>');
-    open('共享空間設定',`<div class="settings-group">${manage}${profile}${members}</div><div class="settings-group">${archive}${deleted}</div><div class="feature-actions">${button('sharedLiveSyncNow','立即同步')}</div>`,'sharedSettings');
+    open('共享空間設定',`<div class="settings-group">${manage}${profile}${members}</div><div class="settings-group">${copyAllLocal}${archive}${deleted}</div><div class="feature-actions">${button('sharedLiveSyncNow','<span id="sharedLiveSyncLabel">立即同步</span>')}</div>`,'sharedSettings');
     const syncTime=document.createElement('span');syncTime.id='sharedLastSyncTime';syncTime.setAttribute('aria-live','polite');
-    $('sharedLiveSyncNow').append(syncTime);updateSharedSyncTime();
-    $('sharedLiveSyncNow').onclick=()=>sync(true);
+    $('sharedLiveSyncNow').append(syncTime);updateSharedSyncTime();updateSharedSyncUi();
+    $('sharedLiveSyncNow').onclick=()=>{showSharedSyncError('');sync(true);};
     $('sharedMembers').onclick=openSharedMembers;
     $('sharedEditorProfile').onclick=()=>editProfile(true);
     const deletedCount=sharedData.recentlyDeletedItems.length;
     if(deletedCount){const badge=document.createElement('span');badge.id='sharedTrashBadgeCount';badge.className='trash-badge-count';badge.textContent=deletedCount;badge.setAttribute('aria-label',`最近刪除 ${deletedCount} 項`);$('sharedDeletedRecords').querySelector('.settings-row-actions').prepend(badge);}
     $('sharedSpaceManage').onclick=openShared;
+    $('sharedCopyAllToLocal').onclick=()=>{
+      if(!sharedData.items.length){app.toast('共享空間目前沒有物品');return;}
+      const count=sharedData.items.length;
+      open('全部加入本機物品',`<p>將共享空間目前的 ${count} 項物品複製到本機物品清單？</p><p>共享空間原有物品會保留，不會被刪除；本機既有物品也會保留。</p><div class="feature-actions">${button('sharedCopyAllCancel','取消')}${button('sharedCopyAllConfirm','確認加入本機')}</div>`,'sharedCopyAllToLocal');
+      $('sharedCopyAllCancel').onclick=openSharedSettings;
+      $('sharedCopyAllConfirm').onclick=caught(async()=>{
+        if(addingToLocal)return;
+        addingToLocal=true;$('sharedCopyAllConfirm').disabled=true;
+        try {
+          await copySharedItemsToLocal(sharedData.items);
+          dialog.close();app.toast(`已將 ${count} 項共享物品加入本機`);
+        } finally {addingToLocal=false;if($('sharedCopyAllConfirm'))$('sharedCopyAllConfirm').disabled=false;}
+      });
+    };
     $('sharedDeletedRecords').onclick=()=>openSharedRecords('deleted');
     $('sharedArchivedRecords').onclick=()=>openSharedRecords('archived');
   }
@@ -1221,16 +1530,17 @@ window.installExpiry110 = function (app) {
   let lastTransitionShown='', lastRenderedDay='', waterFxTimer=null;
   function loadBotanicalDev() {
     const raw=read(BOTANICAL_DEV_KEY,null);
-    return {unlocked:!!raw?.unlocked,unlimited:!!raw?.unlimited};
+    return {unlocked:!!raw?.unlocked,unlimited:!!raw?.unlimited,holidayOverride:typeof raw?.holidayOverride==='string'?raw.holidayOverride:''};
   }
   function saveBotanicalDev(next) {
-    localStorage.setItem(BOTANICAL_DEV_KEY,JSON.stringify({unlocked:!!next?.unlocked,unlimited:!!next?.unlimited}));
+    localStorage.setItem(BOTANICAL_DEV_KEY,JSON.stringify({unlocked:!!next?.unlocked,unlimited:!!next?.unlimited,holidayOverride:typeof next?.holidayOverride==='string'?next.holidayOverride:''}));
   }
   function renderBotanicalDev() {
     const dev=loadBotanicalDev();
-    const group=$('groupBotanicalDev'), sw=$('toggleUnlimitedWatering'), desc=$('settingsUnlimitedWaterDesc');
+    const group=$('groupBotanicalDev'), sw=$('toggleUnlimitedWatering'), desc=$('settingsUnlimitedWaterDesc'), sel=$('selectDevHoliday');
     if(group)group.hidden=!dev.unlocked;
     if(sw)sw.checked=dev.unlocked&&dev.unlimited;
+    if(sel)sel.value=dev.unlocked?(dev.holidayOverride||''):'';
     if(desc)desc.textContent=dev.unlimited?'已開啟：每次點擊植物都會立即推進 1 天成長':'開啟後可不限次數點擊植物推進成長';
   }
   let versionTapCount=0, versionTapTimer=null;
@@ -1253,9 +1563,18 @@ window.installExpiry110 = function (app) {
   }
   if($('toggleUnlimitedWatering'))$('toggleUnlimitedWatering').onchange=e=>{
     const cur=loadBotanicalDev();
-    saveBotanicalDev({unlocked:cur.unlocked,unlimited:e.target.checked});
+    saveBotanicalDev({...cur,unlimited:e.target.checked});
     renderBotanicalDev();
     app.toast(e.target.checked?'已開啟無限澆水測試模式':'已關閉無限澆水測試模式');
+  };
+  if($('selectDevHoliday'))$('selectDevHoliday').onchange=e=>{
+    const cur=loadBotanicalDev();
+    const nextOverride=e.target.value||'';
+    saveBotanicalDev({...cur,holidayOverride:nextOverride});
+    const activeHolidayCtx=B?.getActiveHolidayContext?B.getActiveHolidayContext(app.today()):null;
+    syncHolidayAmbient(nextOverride||activeHolidayCtx?.holiday?.id||'');
+    const label=e.target.options[e.target.selectedIndex]?.textContent||'自動';
+    app.toast(`已切換節日背景：${label}`);
   };
   if($('btnResetTodayWater'))$('btnResetTodayWater').onclick=()=>{
     if(!B)return;
@@ -1278,6 +1597,44 @@ window.installExpiry110 = function (app) {
     saveBotanicalState(state);
     renderBotanical();
     app.toast(`已召喚「${chosen.name}」來到主頁植物上`);
+  };
+  if($('btnDevUnlockAllFlowers'))$('btnDevUnlockAllFlowers').onclick=()=>{
+    if(!B||typeof B.getAllCatalogEntries!=='function')return;
+    const state=loadBotanicalState();
+    const today=app.today();
+    const existingIds=new Set((state.collection||[]).map(c=>c.id));
+    let added=0;
+    for(const entry of B.getAllCatalogEntries()){
+      if(existingIds.has(entry.id))continue;
+      state.collection.push({
+        id:entry.id,
+        name:entry.name,
+        type:entry.type||'regular',
+        holidayName:entry.holidayName||'',
+        bloomedAt:today
+      });
+      existingIds.add(entry.id);
+      added++;
+    }
+    if(state.holiday)state.holiday.collected=true;
+    saveBotanicalState(state);
+    renderBotanical();
+    app.toast(added>0?`已不受節日限制解鎖 ${added} 朵花`:'所有常駐與節日花朵皆已解鎖');
+  };
+  if($('btnDevResetFlowers'))$('btnDevResetFlowers').onclick=()=>{
+    if(!B)return;
+    const state=loadBotanicalState();
+    state.collection=[];
+    state.holiday=null;
+    state.pausedRegular=null;
+    state.speciesIndex=0;
+    state.days=0;
+    state.lastWateredDate=null;
+    state.preferredFlowerId=null;
+    saveBotanicalState(state);
+    renderBotanical();
+    app.syncWateringReminder?.();
+    app.toast('已重置所有花朵為未解鎖狀態');
   };
   const FIRST_FLOWER_GIFT_KEY='lifespan_first_flower_gift_claimed_v1';
   const FIRST_FLOWER_TOPUP_KEY='lifespan_first_flower_topup_v2';
@@ -1314,12 +1671,12 @@ window.installExpiry110 = function (app) {
         setTimeout(()=>app.toast(`首次種花禮：已贈送 ${giftAmount} 次澆水次數，點擊植物即可培育至完全體`),650);
       }
     }
-    if(JSON.stringify(raw)!==JSON.stringify(synced))localStorage.setItem(B.STORAGE_KEY,JSON.stringify(synced));
+    if(JSON.stringify(raw)!==JSON.stringify(synced)){try{localStorage.setItem(B.STORAGE_KEY,JSON.stringify(synced));}catch{}}
     return synced;
   }
   function saveBotanicalState(next) {
     if(!B)return;
-    localStorage.setItem(B.STORAGE_KEY,JSON.stringify(B.validateState(next)));
+    try{localStorage.setItem(B.STORAGE_KEY,JSON.stringify(B.validateState(next)));}catch{}
   }
   function loadWaterReminder() {
     if(!B)return {enabled:false,time:'09:00'};
@@ -1414,7 +1771,408 @@ window.installExpiry110 = function (app) {
     renderBotanicalDev();
     renderWaterReminderSettings(state);
     if(heading)heading.classList.toggle('has-care-sunlight',!!view.careSunlightActive);
+    const devState=loadBotanicalDev();
+    const activeHolidayCtx=B.getActiveHolidayContext?B.getActiveHolidayContext(today):null;
+    syncHolidayAmbient((devState.unlocked&&devState.holidayOverride)||activeHolidayCtx?.holiday?.id||view.holidayId||'');
     syncAndroidWidget();
+  }
+  const HOLIDAY_AMBIENT_ENABLED_KEY='lifespan_holiday_ambient_enabled_v1';
+  const HOLIDAY_AMBIENT_COUNTS={
+    christmas:14,new_year:12,spring_festival:12,lantern_festival:10,
+    valentine:12,qingming:14,mothers_day:12,dragon_boat:12,
+    fathers_day:10,qixi:14,mid_autumn:12,halloween:12
+  };
+  function isHolidayAmbientEnabled(){
+    try{
+      const v=localStorage.getItem(HOLIDAY_AMBIENT_ENABLED_KEY);
+      return v===null?true:v!=='0';
+    }catch(_){return true;}
+  }
+  if($('toggleHolidayAmbient')){
+    const sw=$('toggleHolidayAmbient');
+    const desc=$('settingsHolidayAmbientDesc');
+    const applyState=enabled=>{
+      sw.checked=enabled;
+      if(desc)desc.textContent=enabled?'已開啟：依節日在背景顯示緩慢光暈與飄落粒子':'已關閉：隱藏背景的節日飄落光暈特效';
+    };
+    applyState(isHolidayAmbientEnabled());
+    sw.onchange=e=>{
+      const enabled=!!e.target.checked;
+      try{localStorage.setItem(HOLIDAY_AMBIENT_ENABLED_KEY,enabled?'1':'0');}catch(_){}
+      applyState(enabled);
+      const dev=loadBotanicalDev();
+      const activeHolidayCtx=B?.getActiveHolidayContext?B.getActiveHolidayContext(app.today()):null;
+      syncHolidayAmbient((dev.unlocked&&dev.holidayOverride)||activeHolidayCtx?.holiday?.id||'');
+      app.toast(enabled?'已開啟節日背景特效':'已關閉節日背景特效');
+    };
+  }
+  const haState={id:'',dark:false,raf:0,lastTs:0,particles:[],sprites:[],w:0,h:0,canvas:null,ctx:null};
+  function stopHolidayAmbientLoop(){
+    if(haState.raf){cancelAnimationFrame(haState.raf);haState.raf=0;}
+  }
+  function isDarkTheme(){
+    const t=document.documentElement.getAttribute('data-theme');
+    return t==='dark'||t==='amoled';
+  }
+  function makeSprite(drawFn){
+    const c=document.createElement('canvas');
+    c.width=48;c.height=48;
+    const g=c.getContext('2d');
+    g.save();
+    g.translate(24,24);
+    drawFn(g);
+    g.restore();
+    return c;
+  }
+  function drawSpark4(g,r,fill,core){
+    g.beginPath();
+    for(let i=0;i<8;i++){
+      const ang=(i*Math.PI)/4;
+      const rad=i%2===0?r:r*0.24;
+      const x=Math.cos(ang)*rad, y=Math.sin(ang)*rad;
+      if(i===0)g.moveTo(x,y);else g.lineTo(x,y);
+    }
+    g.closePath();
+    g.fillStyle=fill;
+    g.fill();
+    if(core){
+      g.beginPath();
+      g.arc(0,0,r*0.22,0,Math.PI*2);
+      g.fillStyle=core;
+      g.fill();
+    }
+  }
+  function drawSoftOrb(g,r,inner,outer){
+    const grad=g.createRadialGradient(0,0,0,0,0,r);
+    grad.addColorStop(0,inner);
+    grad.addColorStop(0.55,outer);
+    grad.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=grad;
+    g.beginPath();
+    g.arc(0,0,r,0,Math.PI*2);
+    g.fill();
+  }
+  function drawBlossom(g,petals,r,fill,center,rot=0){
+    g.save();
+    g.rotate(rot);
+    g.fillStyle=fill;
+    for(let i=0;i<petals;i++){
+      g.save();
+      g.rotate((i*Math.PI*2)/petals);
+      g.beginPath();
+      g.ellipse(0,-r*0.62,r*0.36,r*0.52,0,0,Math.PI*2);
+      g.fill();
+      g.restore();
+    }
+    g.beginPath();
+    g.arc(0,0,r*0.24,0,Math.PI*2);
+    g.fillStyle=center;
+    g.fill();
+    g.restore();
+  }
+  function drawPetal(g,c1,c2,rot=-0.4){
+    g.save();
+    g.rotate(rot);
+    const grad=g.createLinearGradient(0,-13,0,13);
+    grad.addColorStop(0,c1);
+    grad.addColorStop(1,c2);
+    g.fillStyle=grad;
+    g.beginPath();
+    g.moveTo(0,-12);
+    g.bezierCurveTo(9,-8,10,5,0,12);
+    g.bezierCurveTo(-8,5,-7,-7,0,-12);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+  function drawCrescent(g,r,fill,rot=-0.35){
+    g.save();
+    g.rotate(rot);
+    g.fillStyle=fill;
+    g.beginPath();
+    g.arc(0,0,r,0,Math.PI*2);
+    g.fill();
+    g.globalCompositeOperation='destination-out';
+    g.beginPath();
+    g.arc(r*0.42,-r*0.18,r*0.84,0,Math.PI*2);
+    g.fill();
+    g.restore();
+  }
+  function buildHolidaySprites(id){
+    const dark=isDarkTheme();
+    switch(id){
+      case 'christmas':{
+        const main=dark?'rgba(242,250,255,0.92)':'rgba(120,178,232,0.88)';
+        const soft=dark?'rgba(210,235,255,0.6)':'rgba(155,205,245,0.52)';
+        const core=dark?'rgba(255,255,255,0.98)':'rgba(255,255,255,0.9)';
+        return [
+          makeSprite(g=>{
+            g.strokeStyle=main;g.lineWidth=2.1;g.lineCap='round';
+            for(let i=0;i<6;i++){
+              g.save();g.rotate((i*Math.PI)/3);
+              g.beginPath();g.moveTo(0,0);g.lineTo(0,-15);g.stroke();
+              g.beginPath();g.moveTo(0,-8);g.lineTo(-4.2,-11.5);g.moveTo(0,-8);g.lineTo(4.2,-11.5);g.stroke();
+              g.restore();
+            }
+            g.beginPath();g.arc(0,0,2.4,0,Math.PI*2);g.fillStyle=core;g.fill();
+          }),
+          makeSprite(g=>{drawSoftOrb(g,10,core,soft);}),
+          makeSprite(g=>{drawSpark4(g,12,main,core);})
+        ];
+      }
+      case 'new_year':
+        return [
+          makeSprite(g=>{drawSpark4(g,15,'rgba(245,196,72,0.92)','rgba(255,248,215,0.95)');}),
+          makeSprite(g=>{drawSoftOrb(g,11,'rgba(255,242,185,0.95)','rgba(242,188,68,0.45)');}),
+          makeSprite(g=>{
+            g.rotate(0.45);
+            g.fillStyle='rgba(248,206,92,0.86)';
+            g.beginPath();g.moveTo(0,-9);g.lineTo(6,0);g.lineTo(0,9);g.lineTo(-6,0);g.closePath();g.fill();
+          })
+        ];
+      case 'spring_festival':
+        return [
+          makeSprite(g=>{drawBlossom(g,5,12,'rgba(232,90,78,0.86)','rgba(255,220,115,0.96)',0.2);}),
+          makeSprite(g=>{
+            g.fillStyle='rgba(222,72,62,0.88)';
+            g.beginPath();g.moveTo(0,-11);g.lineTo(11,0);g.lineTo(0,11);g.lineTo(-11,0);g.closePath();g.fill();
+            g.strokeStyle='rgba(252,212,102,0.92)';g.lineWidth=1.8;g.stroke();
+            g.beginPath();g.arc(0,0,2.4,0,Math.PI*2);g.fillStyle='rgba(255,232,145,0.95)';g.fill();
+          }),
+          makeSprite(g=>{drawSpark4(g,11,'rgba(248,198,82,0.9)','rgba(255,244,195,0.95)');})
+        ];
+      case 'lantern_festival':
+        return [
+          makeSprite(g=>{
+            const grad=g.createLinearGradient(0,-13,0,12);
+            grad.addColorStop(0,'rgba(244,116,52,0.88)');
+            grad.addColorStop(0.65,'rgba(255,186,88,0.92)');
+            grad.addColorStop(1,'rgba(255,242,175,0.96)');
+            g.fillStyle=grad;
+            g.beginPath();
+            g.moveTo(-8,-11);g.quadraticCurveTo(0,-15,8,-11);
+            g.quadraticCurveTo(11,-2,6,10);g.lineTo(-6,10);
+            g.quadraticCurveTo(-11,-2,-8,-11);g.closePath();g.fill();
+            g.fillStyle='rgba(175,78,34,0.65)';g.fillRect(-5,10,10,2);
+            drawSoftOrb(g,5,'rgba(255,250,210,0.95)','rgba(255,195,95,0.25)');
+          }),
+          makeSprite(g=>{drawSoftOrb(g,11,'rgba(255,236,160,0.92)','rgba(248,150,62,0.38)');}),
+          makeSprite(g=>{drawSpark4(g,9,'rgba(255,205,105,0.86)','rgba(255,248,215,0.92)');})
+        ];
+      case 'valentine':
+        return [
+          makeSprite(g=>{drawPetal(g,'rgba(255,196,214,0.92)','rgba(235,108,148,0.86)',-0.45);}),
+          makeSprite(g=>{
+            g.fillStyle='rgba(238,112,150,0.86)';
+            g.beginPath();g.moveTo(0,9);
+            g.bezierCurveTo(-12,1,-12,-10,-5,-10);
+            g.bezierCurveTo(-1,-10,0,-6,0,-5);
+            g.bezierCurveTo(0,-6,1,-10,5,-10);
+            g.bezierCurveTo(12,-10,12,1,0,9);g.closePath();g.fill();
+          }),
+          makeSprite(g=>{drawSoftOrb(g,9,'rgba(255,222,234,0.92)','rgba(242,135,172,0.36)');})
+        ];
+      case 'qingming':
+        return [
+          makeSprite(g=>{
+            g.rotate(0.18);
+            const grad=g.createLinearGradient(0,-16,0,14);
+            grad.addColorStop(0,'rgba(120,185,168,0)');
+            grad.addColorStop(0.75,'rgba(105,175,158,0.72)');
+            grad.addColorStop(1,'rgba(145,205,190,0.88)');
+            g.strokeStyle=grad;g.lineWidth=2.2;g.lineCap='round';
+            g.beginPath();g.moveTo(0,-15);g.lineTo(0,13);g.stroke();
+          }),
+          makeSprite(g=>{
+            g.rotate(-0.55);
+            g.fillStyle='rgba(118,182,148,0.82)';
+            g.beginPath();g.moveTo(0,-13);g.quadraticCurveTo(6,0,0,13);g.quadraticCurveTo(-5,0,0,-13);g.closePath();g.fill();
+          }),
+          makeSprite(g=>{drawSoftOrb(g,7,'rgba(195,232,222,0.86)','rgba(120,185,168,0.28)');})
+        ];
+      case 'mothers_day':
+        return [
+          makeSprite(g=>{drawPetal(g,'rgba(255,205,218,0.94)','rgba(236,122,155,0.84)',0.35);}),
+          makeSprite(g=>{drawBlossom(g,5,11,'rgba(246,154,182,0.86)','rgba(255,236,188,0.95)',0.4);}),
+          makeSprite(g=>{drawSoftOrb(g,9,'rgba(255,232,238,0.92)','rgba(245,158,184,0.34)');})
+        ];
+      case 'dragon_boat':
+        return [
+          makeSprite(g=>{
+            g.rotate(-0.5);
+            const grad=g.createLinearGradient(0,-15,0,15);
+            grad.addColorStop(0,'rgba(138,205,148,0.92)');
+            grad.addColorStop(1,'rgba(68,148,98,0.86)');
+            g.fillStyle=grad;
+            g.beginPath();g.moveTo(0,-15);g.quadraticCurveTo(7.5,-2,0,15);g.quadraticCurveTo(-6.5,-2,0,-15);g.closePath();g.fill();
+            g.strokeStyle='rgba(220,248,218,0.55)';g.lineWidth=1.1;
+            g.beginPath();g.moveTo(0,-12);g.lineTo(0,12);g.stroke();
+          }),
+          makeSprite(g=>{
+            g.rotate(0.45);
+            g.fillStyle='rgba(116,192,135,0.82)';
+            g.beginPath();g.moveTo(0,-11);g.quadraticCurveTo(5.5,0,0,11);g.quadraticCurveTo(-5,0,0,-11);g.closePath();g.fill();
+          }),
+          makeSprite(g=>{drawSoftOrb(g,8,'rgba(218,248,220,0.88)','rgba(110,185,132,0.3)');})
+        ];
+      case 'fathers_day':
+        return [
+          makeSprite(g=>{drawSpark4(g,13,'rgba(104,162,228,0.88)','rgba(232,245,255,0.94)');}),
+          makeSprite(g=>{drawSoftOrb(g,10,'rgba(222,240,255,0.9)','rgba(102,160,228,0.36)');}),
+          makeSprite(g=>{
+            g.fillStyle='rgba(128,178,234,0.84)';
+            g.beginPath();g.moveTo(0,-9);g.lineTo(6.5,0);g.lineTo(0,9);g.lineTo(-6.5,0);g.closePath();g.fill();
+          })
+        ];
+      case 'qixi':
+        return [
+          makeSprite(g=>{drawSpark4(g,14,'rgba(182,158,246,0.92)','rgba(248,244,255,0.96)');}),
+          makeSprite(g=>{drawSoftOrb(g,10,'rgba(235,226,255,0.92)','rgba(165,142,240,0.42)');}),
+          makeSprite(g=>{drawCrescent(g,9,'rgba(212,196,255,0.88)',-0.4);})
+        ];
+      case 'mid_autumn':
+        return [
+          makeSprite(g=>{drawBlossom(g,4,10,'rgba(246,194,64,0.92)','rgba(255,244,196,0.96)',0.4);}),
+          makeSprite(g=>{drawPetal(g,'rgba(255,222,118,0.94)','rgba(236,174,48,0.88)',0.5);}),
+          makeSprite(g=>{drawCrescent(g,10,'rgba(250,208,88,0.92)',-0.3);})
+        ];
+      case 'halloween':
+        return [
+          makeSprite(g=>{drawCrescent(g,10,'rgba(250,158,62,0.92)',-0.35);}),
+          makeSprite(g=>{
+            g.fillStyle=dark?'rgba(195,148,238,0.88)':'rgba(132,88,178,0.84)';
+            g.beginPath();
+            g.moveTo(0,-3);
+            g.quadraticCurveTo(4,-9,14,-5);
+            g.quadraticCurveTo(10,2,5,3);
+            g.quadraticCurveTo(2,0,0,5);
+            g.quadraticCurveTo(-2,0,-5,3);
+            g.quadraticCurveTo(-10,2,-14,-5);
+            g.quadraticCurveTo(-4,-9,0,-3);
+            g.closePath();g.fill();
+          }),
+          makeSprite(g=>{drawSoftOrb(g,9,'rgba(255,212,135,0.92)','rgba(245,135,52,0.4)');})
+        ];
+      default:
+        return [makeSprite(g=>{drawSpark4(g,11,'rgba(255,255,255,0.85)','rgba(255,255,255,0.95)');})];
+    }
+  }
+  function resizeHolidayCanvas(){
+    if(!haState.canvas)return;
+    const w=window.innerWidth||390, h=window.innerHeight||844;
+    if(haState.w===w&&haState.h===h)return;
+    haState.w=w;haState.h=h;
+    haState.canvas.width=w;
+    haState.canvas.height=h;
+  }
+  function seedHolidayParticles(id){
+    const count=HOLIDAY_AMBIENT_COUNTS[id]||12;
+    const rising=id==='new_year'||id==='spring_festival'||id==='lantern_festival'||id==='fathers_day'||id==='halloween';
+    const drifting=id==='qixi';
+    const w=haState.w||window.innerWidth||390, h=haState.h||window.innerHeight||844;
+    const list=[];
+    for(let i=0;i<count;i++){
+      const s=0.68+((i*0.17)%0.52);
+      const speed=rising?-(18+((i*7)%20)):(drifting?(8+((i*5)%12)):(id==='qingming'?(56+((i*9)%28)):(18+((i*7)%22))));
+      const drift=(i%2===0?1:-1)*(id==='qingming'?-8:(4+((i*3)%8)));
+      list.push({
+        x:(((i*37+11)%94)+3)/100*w,
+        y:((i*53+17)%100)/100*h,
+        s,
+        vy:speed,
+        vx:drift,
+        swayAmp:id==='qingming'?0:(8+((i*5)%14)),
+        swayFreq:0.7+((i*0.23)%0.9),
+        phase:(i*1.37)%(Math.PI*2),
+        sprite:i%Math.max(1,haState.sprites.length),
+        alpha:0.62+((i*0.11)%0.32)
+      });
+    }
+    haState.particles=list;
+  }
+  function tickHolidayAmbient(ts){
+    haState.raf=0;
+    if(!haState.id||document.hidden||!haState.ctx)return;
+    if(ts-haState.lastTs>=33.3){
+      const dt=Math.min(0.1,(ts-(haState.lastTs||ts))/1000);
+      haState.lastTs=ts;
+      const tSec=ts/1000;
+      const ctx=haState.ctx, w=haState.w, h=haState.h;
+      ctx.clearRect(0,0,w,h);
+      for(let i=0;i<haState.particles.length;i++){
+        const p=haState.particles[i];
+        p.x+=p.vx*dt;
+        p.y+=p.vy*dt;
+        if(p.vy<0&&p.y<-28){p.y=h+18;p.x=Math.random()*w;}
+        else if(p.vy>0&&p.y>h+28){p.y=-18;p.x=Math.random()*w;}
+        if(p.x<-24)p.x=w+18;
+        else if(p.x>w+24)p.x=-18;
+        const sp=haState.sprites[p.sprite];
+        if(sp){
+          const sz=20*p.s;
+          const swayX=p.swayAmp?Math.sin(tSec*p.swayFreq+p.phase)*p.swayAmp:0;
+          ctx.globalAlpha=p.alpha;
+          ctx.drawImage(sp,p.x+swayX-sz/2,p.y-sz/2,sz,sz);
+        }
+      }
+      ctx.globalAlpha=1;
+    }
+    haState.raf=requestAnimationFrame(tickHolidayAmbient);
+  }
+  function startHolidayAmbientLoop(){
+    if(haState.raf||!haState.id||document.hidden)return;
+    if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    haState.lastTs=0;
+    haState.raf=requestAnimationFrame(tickHolidayAmbient);
+  }
+  function syncHolidayAmbientPause(){
+    if(document.hidden)stopHolidayAmbientLoop();
+    else startHolidayAmbientLoop();
+  }
+  document.addEventListener('visibilitychange',syncHolidayAmbientPause);
+  window.addEventListener('resize',()=>{if(haState.id)resizeHolidayCanvas();},{passive:true});
+  if(typeof MutationObserver==='function'){
+    new MutationObserver(()=>{
+      if(haState.id&&haState.dark!==isDarkTheme()){
+        haState.dark=isDarkTheme();
+        haState.sprites=buildHolidaySprites(haState.id);
+      }
+    }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  }
+  function syncHolidayAmbient(holidayId){
+    const id=isHolidayAmbientEnabled()&&HOLIDAY_AMBIENT_COUNTS[holidayId]?holidayId:'';
+    document.body.classList.toggle('has-holiday-ambient',!!id);
+    let layer=$('holidayAmbientLayer');
+    if(!id){
+      stopHolidayAmbientLoop();
+      haState.id='';
+      if(layer){layer.dataset.holiday='';layer.innerHTML='';}
+      haState.canvas=null;haState.ctx=null;
+      return;
+    }
+    if(!layer){
+      layer=document.createElement('div');
+      layer.id='holidayAmbientLayer';
+      layer.className='holiday-ambient-layer';
+      layer.setAttribute('aria-hidden','true');
+      document.body.prepend(layer);
+    }
+    if(!haState.canvas||!haState.canvas.isConnected){
+      layer.innerHTML='<canvas class="holiday-ambient-canvas"></canvas>';
+      haState.canvas=layer.querySelector('canvas');
+      haState.ctx=haState.canvas?haState.canvas.getContext('2d',{alpha:true}):null;
+      haState.w=0;haState.h=0;
+    }
+    resizeHolidayCanvas();
+    const darkNow=isDarkTheme();
+    if(layer.dataset.holiday!==id||haState.id!==id||haState.dark!==darkNow){
+      layer.dataset.holiday=id;
+      haState.id=id;
+      haState.dark=darkNow;
+      haState.sprites=buildHolidaySprites(id);
+      seedHolidayParticles(id);
+    }
+    syncHolidayAmbientPause();
   }
   function openVisitorSpecimen(visitor, rec, locked = false) {
     if(!B||!visitor)return;
@@ -1425,7 +2183,13 @@ window.installExpiry110 = function (app) {
     }
     const metaInfo=[visitor.rarityLabel,rec?.firstSeenAt?`首次來訪：${rec.firstSeenAt}`:'',rec?.count?`累計造訪 ${rec.count} 次`:''].filter(Boolean).join(' · ');
     const giftLine=visitor.bonusGrowth?'<div class="botanical-lore-row"><span class="botanical-lore-label">見面小禮</span><span class="botanical-lore-value">初次打招呼可協助植物額外推進 1 天成長</span></div>':'';
-    open('花間訪客圖鑑',`<div class="botanical-specimen-stage visitor-stage"><div class="botanical-specimen-portrait visitor-portrait">${B.renderVisitorSvg(visitor.id)}</div></div><div class="botanical-modal-head"><h3>${esc(visitor.name)}</h3><span class="botanical-stage-tag">${esc(visitor.rarityLabel||'訪客')}</span></div>${metaInfo?`<p class="botanical-detail-sub">${esc(metaInfo)}</p>`:''}<div class="botanical-lore-card">${giftLine}<p class="botanical-lore-intro">${esc(visitor.intro||'')}</p><p class="botanical-lore-story">${esc(visitor.greeting||'')}</p></div><div class="feature-actions">${button('visitorSpecimenBack','返回植物與訪客圖鑑')}</div>`,'visitorSpecimen');
+    open('花間訪客圖鑑',`<div class="botanical-specimen-stage visitor-stage"><div class="botanical-specimen-portrait visitor-portrait" id="visitorSpecimenPortrait" role="button" tabindex="0" title="點擊試聽訪客音效與特效" aria-label="點擊試聽${esc(visitor.name)}音效與特效">${B.renderVisitorSvg(visitor.id)}</div></div><div class="botanical-modal-head"><h3>${esc(visitor.name)}</h3><span class="botanical-stage-tag">${esc(visitor.rarityLabel||'訪客')}</span></div>${metaInfo?`<p class="botanical-detail-sub">${esc(metaInfo)}</p>`:''}<div class="botanical-lore-card">${giftLine}<p class="botanical-lore-intro">${esc(visitor.intro||'')}</p><p class="botanical-lore-story">${esc(visitor.greeting||'')}</p></div><div class="feature-actions">${button('visitorSpecimenBack','返回植物與訪客圖鑑')}</div>`,'visitorSpecimen');
+    const previewPortrait=$('visitorSpecimenPortrait');
+    if(previewPortrait){
+      const previewFx=()=>{playVisitorSound(visitor.id);triggerVisitorEffect(visitor.id,previewPortrait,previewPortrait.parentElement);};
+      previewPortrait.onclick=previewFx;
+      bindRoleButtonKeydown(previewPortrait,previewFx);
+    }
     $('visitorSpecimenBack').onclick=openBotanicalDetail;
   }
   function openBotanicalSpecimen(entry, locked = false) {
@@ -1773,6 +2537,330 @@ window.installExpiry110 = function (app) {
       });
     } catch {}
   }
+  function playVisitorSound(visitorId) {
+    const ctx=getAudioCtx();
+    if(!ctx)return;
+    try {
+      const now=ctx.currentTime, out=getSoundMaster(ctx);
+      if(visitorId==='honeybee'){
+        // 採蜜小蜜蜂：柔和振翅嗡鳴 + 兩聲蜂蜜木琴跳音
+        const buzz=ctx.createOscillator(), lfo=ctx.createOscillator(), lfoGain=ctx.createGain();
+        const lp=ctx.createBiquadFilter(), bg=ctx.createGain();
+        buzz.type='sawtooth';
+        buzz.frequency.setValueAtTime(205,now);
+        buzz.frequency.linearRampToValueAtTime(232,now+0.14);
+        buzz.frequency.linearRampToValueAtTime(192,now+0.30);
+        lp.type='lowpass';lp.frequency.setValueAtTime(720,now);lp.Q.value=2.4;
+        lfo.type='sine';lfo.frequency.setValueAtTime(28,now);
+        lfoGain.gain.setValueAtTime(0.018,now);
+        bg.gain.setValueAtTime(0.0001,now);
+        bg.gain.linearRampToValueAtTime(0.036,now+0.04);
+        bg.gain.exponentialRampToValueAtTime(0.0001,now+0.32);
+        lfo.connect(lfoGain);lfoGain.connect(bg.gain);
+        buzz.connect(lp);lp.connect(bg);bg.connect(out);
+        buzz.start(now);lfo.start(now);buzz.stop(now+0.34);lfo.stop(now+0.34);
+        [880.0,1108.73,1318.51].forEach((f,i)=>{
+          playBellPartial(ctx,out,f,now+0.08+i*0.07,0.34,0.038,2.0);
+        });
+      } else if(visitorId==='ladybug'){
+        // 七星小瓢蟲：可愛甲殼木魚雙擊 + 俏皮彈跳音
+        [{t:0,f0:920,f1:520,g:0.068},{t:0.105,f0:1140,f1:640,g:0.062}].forEach(n=>{
+          const osc=ctx.createOscillator(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+          osc.type='triangle';
+          osc.frequency.setValueAtTime(n.f0,now+n.t);
+          osc.frequency.exponentialRampToValueAtTime(n.f1,now+n.t+0.055);
+          bp.type='bandpass';bp.frequency.setValueAtTime(n.f0*0.95,now+n.t);bp.Q.value=3.2;
+          g.gain.setValueAtTime(0.0001,now+n.t);
+          g.gain.linearRampToValueAtTime(n.g,now+n.t+0.006);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+n.t+0.09);
+          osc.connect(bp);bp.connect(g);g.connect(out);
+          osc.start(now+n.t);osc.stop(now+n.t+0.1);
+        });
+        playBellPartial(ctx,out,1174.66,now+0.20,0.32,0.04,2.0);
+      } else if(visitorId==='blue_butterfly'){
+        // 琉璃小灰蝶：輕盈振翅風聲 + 琉璃風鈴上行滑音
+        const n=ctx.createBufferSource();
+        n.buffer=createNoiseBuffer(ctx,0.28,true);
+        const bp=ctx.createBiquadFilter(), ng=ctx.createGain();
+        bp.type='bandpass';bp.frequency.setValueAtTime(1600,now);bp.frequency.exponentialRampToValueAtTime(3400,now+0.22);bp.Q.value=2.0;
+        ng.gain.setValueAtTime(0.0001,now);ng.gain.linearRampToValueAtTime(0.034,now+0.04);ng.gain.exponentialRampToValueAtTime(0.0001,now+0.26);
+        n.connect(bp);bp.connect(ng);ng.connect(out);n.start(now);n.stop(now+0.28);
+        [1318.51,1661.22,1975.53,2637.02].forEach((f,i)=>{
+          playBellPartial(ctx,out,f,now+0.03+i*0.055,0.52,0.032,2.004);
+        });
+      } else if(visitorId==='white_eye'){
+        // 枝頭綠繡眼：清脆靈動三連鳥鳴（啾啾啾！）
+        [
+          {t:0,f0:2550,f1:3450,f2:2850,d:0.085,g:0.046},
+          {t:0.11,f0:2750,f1:3720,f2:3200,d:0.08,g:0.044},
+          {t:0.22,f0:2950,f1:4150,f2:3520,d:0.125,g:0.048}
+        ].forEach(c=>{
+          const osc=ctx.createOscillator(), g=ctx.createGain();
+          osc.type='sine';
+          osc.frequency.setValueAtTime(c.f0,now+c.t);
+          osc.frequency.exponentialRampToValueAtTime(c.f1,now+c.t+c.d*0.52);
+          osc.frequency.exponentialRampToValueAtTime(c.f2,now+c.t+c.d);
+          g.gain.setValueAtTime(0.0001,now+c.t);
+          g.gain.linearRampToValueAtTime(c.g,now+c.t+0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+c.t+c.d+0.02);
+          osc.connect(g);g.connect(out);
+          osc.start(now+c.t);osc.stop(now+c.t+c.d+0.03);
+        });
+      } else if(visitorId==='firefly'){
+        // 暮色夏流螢：夢幻夏夜鋼片琴微光和弦（D5 -> A5 -> E6 -> F#6）
+        [587.33,880.0,1318.51,1479.98].forEach((f,i)=>{
+          const osc=ctx.createOscillator(), g=ctx.createGain(), t=now+i*0.085;
+          osc.type='sine';
+          osc.frequency.setValueAtTime(f,t);
+          g.gain.setValueAtTime(0.0001,t);
+          g.gain.linearRampToValueAtTime(0.038,t+0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001,t+0.68);
+          osc.connect(g);g.connect(out);
+          osc.start(t);osc.stop(t+0.72);
+          playBellPartial(ctx,out,f*2,t+0.02,0.52,0.014,2.0);
+        });
+      } else if(visitorId==='tree_frog'){
+        // 翡翠小樹蛙：清脆呱呱兩聲 + 葉尖水珠滴落
+        [{t:0,f0:330,f1:630,f2:410},{t:0.16,f0:360,f1:690,f2:440}].forEach(r=>{
+          const osc=ctx.createOscillator(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+          osc.type='sawtooth';
+          osc.frequency.setValueAtTime(r.f0,now+r.t);
+          osc.frequency.exponentialRampToValueAtTime(r.f1,now+r.t+0.055);
+          osc.frequency.exponentialRampToValueAtTime(r.f2,now+r.t+0.11);
+          bp.type='bandpass';bp.frequency.setValueAtTime(980,now+r.t);bp.Q.value=4.5;
+          g.gain.setValueAtTime(0.0001,now+r.t);
+          g.gain.linearRampToValueAtTime(0.075,now+r.t+0.014);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+r.t+0.12);
+          osc.connect(bp);bp.connect(g);g.connect(out);
+          osc.start(now+r.t);osc.stop(now+r.t+0.13);
+        });
+        const drop=ctx.createOscillator(), dg=ctx.createGain();
+        drop.type='sine';
+        drop.frequency.setValueAtTime(760,now+0.30);
+        drop.frequency.exponentialRampToValueAtTime(1580,now+0.38);
+        dg.gain.setValueAtTime(0.0001,now+0.30);
+        dg.gain.linearRampToValueAtTime(0.055,now+0.312);
+        dg.gain.exponentialRampToValueAtTime(0.0001,now+0.44);
+        drop.connect(dg);dg.connect(out);
+        drop.start(now+0.30);drop.stop(now+0.46);
+      } else if(visitorId==='luna_moth'){
+        // 月神長尾蛾（稀有）：空靈月光豎琴琶音 + 銀白星塵尾韻
+        const n=ctx.createBufferSource();
+        n.buffer=createNoiseBuffer(ctx,0.42,true);
+        const bp=ctx.createBiquadFilter(), ng=ctx.createGain();
+        bp.type='bandpass';bp.frequency.setValueAtTime(900,now);bp.frequency.exponentialRampToValueAtTime(2200,now+0.35);bp.Q.value=1.6;
+        ng.gain.setValueAtTime(0.0001,now);ng.gain.linearRampToValueAtTime(0.026,now+0.08);ng.gain.exponentialRampToValueAtTime(0.0001,now+0.40);
+        n.connect(bp);bp.connect(ng);ng.connect(out);n.start(now);n.stop(now+0.42);
+        [987.77,1479.98,1864.66,2217.46,2959.96].forEach((f,i)=>{
+          playBellPartial(ctx,out,f,now+0.02+i*0.075,0.85,i===4?0.036:0.042,2.005);
+        });
+      } else if(visitorId==='golden_finch'){
+        // 晨曦金絲雀（稀有）：清亮金色顫音鳥鳴 + 晨光頌讚和弦
+        [0,0.048,0.096,0.144].forEach((offset,i)=>{
+          const osc=ctx.createOscillator(), g=ctx.createGain(), t=now+offset;
+          osc.type='sine';
+          osc.frequency.setValueAtTime(i%2===0?2350:2980,t);
+          osc.frequency.exponentialRampToValueAtTime(i%2===0?3120:2480,t+0.042);
+          g.gain.setValueAtTime(0.0001,t);
+          g.gain.linearRampToValueAtTime(0.036,t+0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001,t+0.046);
+          osc.connect(g);g.connect(out);
+          osc.start(t);osc.stop(t+0.05);
+        });
+        [1046.5,1318.51,1567.98,2093.0,2637.02].forEach((f,i)=>{
+          playBellPartial(ctx,out,f,now+0.19+i*0.058,0.78,i>=3?0.042:0.046,2.002);
+        });
+      } else if(visitorId==='formosan_magpie'){
+        // 台灣藍鵲：活潑清脆的「嘎～嘎～嘎」帶鼻音滑音
+        [{t:0,f0:1680,f1:1180,d:0.13},{t:0.15,f0:1760,f1:1220,d:0.12},{t:0.29,f0:1880,f1:1320,d:0.15}].forEach(c=>{
+          const osc=ctx.createOscillator(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+          osc.type='sawtooth';
+          osc.frequency.setValueAtTime(c.f0,now+c.t);
+          osc.frequency.exponentialRampToValueAtTime(c.f1,now+c.t+c.d);
+          bp.type='bandpass';bp.frequency.setValueAtTime(1450,now+c.t);bp.Q.value=3.2;
+          g.gain.setValueAtTime(0.0001,now+c.t);
+          g.gain.linearRampToValueAtTime(0.048,now+c.t+0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+c.t+c.d+0.02);
+          osc.connect(bp);bp.connect(g);g.connect(out);
+          osc.start(now+c.t);osc.stop(now+c.t+c.d+0.03);
+        });
+      } else if(visitorId==='mikado_pheasant'){
+        // 台灣帝雉：低柔「咕－咕－咕」喉音共鳴
+        [0,0.16,0.32].forEach((t,i)=>{
+          const osc=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
+          osc.type='triangle';
+          osc.frequency.setValueAtTime(340+i*18,now+t);
+          osc.frequency.exponentialRampToValueAtTime(240,now+t+0.11);
+          lp.type='lowpass';lp.frequency.setValueAtTime(680,now+t);
+          g.gain.setValueAtTime(0.0001,now+t);
+          g.gain.linearRampToValueAtTime(0.085,now+t+0.018);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+t+0.13);
+          osc.connect(lp);lp.connect(g);g.connect(out);
+          osc.start(now+t);osc.stop(now+t+0.14);
+        });
+      } else if(visitorId==='swinhoes_pheasant'){
+        // 藍腹鷳：溫潤「咯、咯、咯」中低音共鳴短鳴
+        [0,0.14,0.28].forEach((t,i)=>{
+          const osc=ctx.createOscillator(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+          osc.type='sawtooth';
+          osc.frequency.setValueAtTime(420+i*25,now+t);
+          osc.frequency.exponentialRampToValueAtTime(310,now+t+0.095);
+          bp.type='bandpass';bp.frequency.setValueAtTime(620,now+t);bp.Q.value=4.0;
+          g.gain.setValueAtTime(0.0001,now+t);
+          g.gain.linearRampToValueAtTime(0.068,now+t+0.014);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+t+0.11);
+          osc.connect(bp);bp.connect(g);g.connect(out);
+          osc.start(now+t);osc.stop(now+t+0.12);
+        });
+      } else if(visitorId==='taiwan_barbet'){
+        // 五色鳥：經典木魚般「郭、郭、郭、郭」敲擊鳴叫
+        [0,0.135,0.27,0.405].forEach((t)=>{
+          const osc=ctx.createOscillator(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+          osc.type='sine';
+          osc.frequency.setValueAtTime(790,now+t);
+          osc.frequency.exponentialRampToValueAtTime(640,now+t+0.085);
+          bp.type='bandpass';bp.frequency.setValueAtTime(740,now+t);bp.Q.value=5.2;
+          g.gain.setValueAtTime(0.0001,now+t);
+          g.gain.linearRampToValueAtTime(0.092,now+t+0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+t+0.11);
+          osc.connect(bp);bp.connect(g);g.connect(out);
+          osc.start(now+t);osc.stop(now+t+0.12);
+        });
+      } else if(visitorId==='taiwan_yuhina'){
+        // 冠羽畫眉：俏皮「吐～米～酒～」上揚三音節鳥鳴
+        [{t:0,f0:1950,f1:2200,d:0.085},{t:0.10,f0:2250,f1:2680,d:0.085},{t:0.20,f0:2650,f1:3420,d:0.15}].forEach(c=>{
+          const osc=ctx.createOscillator(), g=ctx.createGain();
+          osc.type='sine';
+          osc.frequency.setValueAtTime(c.f0,now+c.t);
+          osc.frequency.exponentialRampToValueAtTime(c.f1,now+c.t+c.d);
+          g.gain.setValueAtTime(0.0001,now+c.t);
+          g.gain.linearRampToValueAtTime(0.052,now+c.t+0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+c.t+c.d+0.02);
+          osc.connect(g);g.connect(out);
+          osc.start(now+c.t);osc.stop(now+c.t+c.d+0.03);
+        });
+      } else if(visitorId==='flamecrest'){
+        // 火冠戴菊鳥：極細緻高音「唧－唧－唧－哩」迷你顫鳴
+        [0,0.065,0.13,0.195,0.26].forEach((t,i)=>{
+          const osc=ctx.createOscillator(), g=ctx.createGain();
+          osc.type='sine';
+          osc.frequency.setValueAtTime(3800+(i%2)*420,now+t);
+          osc.frequency.exponentialRampToValueAtTime(4450-(i%2)*350,now+t+0.05);
+          g.gain.setValueAtTime(0.0001,now+t);
+          g.gain.linearRampToValueAtTime(0.032,now+t+0.008);
+          g.gain.exponentialRampToValueAtTime(0.0001,now+t+0.06);
+          osc.connect(g);g.connect(out);
+          osc.start(now+t);osc.stop(now+t+0.065);
+        });
+      } else if(visitorId==='taiwan_sika'){
+        // 台灣梅花鹿：可愛輕柔的「咪～」鼻音短鳴
+        const osc=ctx.createOscillator(), bp=ctx.createBiquadFilter(), g=ctx.createGain();
+        osc.type='triangle';
+        osc.frequency.setValueAtTime(640,now);
+        osc.frequency.exponentialRampToValueAtTime(980,now+0.09);
+        osc.frequency.exponentialRampToValueAtTime(760,now+0.26);
+        bp.type='bandpass';bp.frequency.setValueAtTime(1100,now);bp.Q.value=2.8;
+        g.gain.setValueAtTime(0.0001,now);
+        g.gain.linearRampToValueAtTime(0.072,now+0.025);
+        g.gain.exponentialRampToValueAtTime(0.0001,now+0.30);
+        osc.connect(bp);bp.connect(g);g.connect(out);
+        osc.start(now);osc.stop(now+0.32);
+      } else if(visitorId==='taiwan_bear'){
+        // 台灣黑熊：軟萌低沉「嗯～呼～」鼻息輕哼
+        const osc=ctx.createOscillator(), lp=ctx.createBiquadFilter(), g=ctx.createGain();
+        osc.type='sawtooth';
+        osc.frequency.setValueAtTime(185,now);
+        osc.frequency.exponentialRampToValueAtTime(225,now+0.12);
+        osc.frequency.exponentialRampToValueAtTime(145,now+0.32);
+        lp.type='lowpass';lp.frequency.setValueAtTime(420,now);lp.Q.value=1.8;
+        g.gain.setValueAtTime(0.0001,now);
+        g.gain.linearRampToValueAtTime(0.078,now+0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001,now+0.36);
+        osc.connect(lp);lp.connect(g);g.connect(out);
+        osc.start(now);osc.stop(now+0.38);
+      } else if(visitorId==='formosan_serow'){
+        // 台灣長鬃山羊：輕快「咩～」微顫羊鳴
+        const osc=ctx.createOscillator(), lfo=ctx.createOscillator(), lfoGain=ctx.createGain();
+        const bp=ctx.createBiquadFilter(), g=ctx.createGain();
+        osc.type='sawtooth';
+        osc.frequency.setValueAtTime(520,now);
+        osc.frequency.exponentialRampToValueAtTime(440,now+0.28);
+        lfo.type='sine';lfo.frequency.setValueAtTime(16,now);
+        lfoGain.gain.setValueAtTime(22,now);
+        lfo.connect(lfoGain);lfoGain.connect(osc.frequency);
+        bp.type='bandpass';bp.frequency.setValueAtTime(880,now);bp.Q.value=3.2;
+        g.gain.setValueAtTime(0.0001,now);
+        g.gain.linearRampToValueAtTime(0.056,now+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001,now+0.30);
+        osc.connect(bp);bp.connect(g);g.connect(out);
+        osc.start(now);lfo.start(now);osc.stop(now+0.32);lfo.stop(now+0.32);
+      } else if(visitorId==='swallowtail_tw'){
+        // 台灣寬尾鳳蝶：絲綢般輕柔拍翅聲 + 花露水滴音
+        const n=ctx.createBufferSource();
+        n.buffer=createNoiseBuffer(ctx,0.34,true);
+        const bp=ctx.createBiquadFilter(), ng=ctx.createGain();
+        bp.type='bandpass';bp.frequency.setValueAtTime(1250,now);bp.frequency.exponentialRampToValueAtTime(2600,now+0.26);bp.Q.value=1.8;
+        ng.gain.setValueAtTime(0.0001,now);ng.gain.linearRampToValueAtTime(0.032,now+0.05);ng.gain.exponentialRampToValueAtTime(0.0001,now+0.32);
+        n.connect(bp);bp.connect(ng);ng.connect(out);n.start(now);n.stop(now+0.34);
+        [1567.98,1975.53,2349.32].forEach((f,i)=>{
+          const d=ctx.createOscillator(), dg=ctx.createGain(), t=now+0.08+i*0.08;
+          d.type='sine';
+          d.frequency.setValueAtTime(f*0.85,t);
+          d.frequency.exponentialRampToValueAtTime(f,t+0.055);
+          dg.gain.setValueAtTime(0.0001,t);
+          dg.gain.linearRampToValueAtTime(0.034,t+0.01);
+          dg.gain.exponentialRampToValueAtTime(0.0001,t+0.18);
+          d.connect(dg);dg.connect(out);
+          d.start(t);d.stop(t+0.20);
+        });
+      } else {
+        playVisitorChimeSound();
+      }
+    } catch {}
+  }
+  function triggerVisitorEffect(visitorId, anchorEl, hostEl) {
+    const vid=String(visitorId||'honeybee');
+    if(anchorEl){
+      const allAnimClasses=[
+        'visitor-flutter',
+        'visitor-anim-honeybee','visitor-anim-ladybug','visitor-anim-blue_butterfly',
+        'visitor-anim-white_eye','visitor-anim-firefly','visitor-anim-tree_frog',
+        'visitor-anim-luna_moth','visitor-anim-golden_finch',
+        'visitor-anim-formosan_magpie','visitor-anim-mikado_pheasant','visitor-anim-swinhoes_pheasant',
+        'visitor-anim-taiwan_barbet','visitor-anim-taiwan_yuhina','visitor-anim-flamecrest',
+        'visitor-anim-taiwan_sika','visitor-anim-taiwan_bear','visitor-anim-formosan_serow',
+        'visitor-anim-swallowtail_tw'
+      ];
+      anchorEl.classList.remove(...allAnimClasses);
+      void anchorEl.offsetWidth;
+      anchorEl.classList.add('visitor-flutter',`visitor-anim-${vid}`);
+    }
+    const host=hostEl||$('homeJournalHeading');
+    if(!host)return;
+    const oldFx=host.querySelectorAll('.visitor-fx-burst');
+    if(oldFx.length>=3)oldFx[0].remove();
+    const fx=document.createElement('span');
+    fx.className=`visitor-fx-burst is-${vid}`;
+    fx.setAttribute('aria-hidden','true');
+    if(anchorEl&&host===$('homeJournalHeading')){
+      fx.style.left=anchorEl.style.left||'72%';
+      fx.style.top=anchorEl.style.top||'28%';
+    } else {
+      fx.style.left='50%';
+      fx.style.top='50%';
+    }
+    if(vid==='white_eye'){
+      fx.innerHTML='<i class="vfx-ring r1"></i><i class="vfx-ring r2"></i><i class="vfx-note n1">♪</i><i class="vfx-note n2">♫</i><i class="vfx-note n3">♪</i><i class="vfx-p p1"></i><i class="vfx-p p2"></i><i class="vfx-p p3"></i><i class="vfx-p p4"></i>';
+    } else if(vid==='luna_moth'){
+      fx.innerHTML='<i class="vfx-ring r1"></i><i class="vfx-ring r2"></i><i class="vfx-moon"></i><i class="vfx-p p1"></i><i class="vfx-p p2"></i><i class="vfx-p p3"></i><i class="vfx-p p4"></i><i class="vfx-p p5"></i><i class="vfx-p p6"></i><i class="vfx-p p7"></i><i class="vfx-p p8"></i>';
+    } else if(vid==='golden_finch'){
+      fx.innerHTML='<i class="vfx-ring r1"></i><i class="vfx-rays"></i><i class="vfx-note n1">✦</i><i class="vfx-note n2">✧</i><i class="vfx-p p1"></i><i class="vfx-p p2"></i><i class="vfx-p p3"></i><i class="vfx-p p4"></i><i class="vfx-p p5"></i><i class="vfx-p p6"></i><i class="vfx-p p7"></i><i class="vfx-p p8"></i>';
+    } else {
+      fx.innerHTML='<i class="vfx-ring r1"></i><i class="vfx-ring r2"></i><i class="vfx-p p1"></i><i class="vfx-p p2"></i><i class="vfx-p p3"></i><i class="vfx-p p4"></i><i class="vfx-p p5"></i><i class="vfx-p p6"></i>';
+    }
+    host.append(fx);
+    setTimeout(()=>fx.remove(),1400);
+  }
   function playFortuneShakeSound() {
     const ctx=getAudioCtx();
     if(!ctx)return;
@@ -1963,9 +3051,9 @@ window.installExpiry110 = function (app) {
     const state=loadBotanicalState(), today=app.today();
     const res=B.interactWithVisitor(state,vid,today);
     saveBotanicalState(res.state);
-    playVisitorChimeSound();
+    playVisitorSound(vid);
     const vBtn=$('btnBotanicalVisitor');
-    if(vBtn){vBtn.classList.remove('visitor-flutter');void vBtn.offsetWidth;vBtn.classList.add('visitor-flutter');}
+    triggerVisitorEffect(vid,vBtn,$('homeJournalHeading'));
     if(res.bonusApplied)triggerWaterSplashEffect(true);
     renderBotanical();
     if(res.message)app.toast(res.message);
@@ -2001,7 +3089,7 @@ window.installExpiry110 = function (app) {
   }
   function saveDailySlips(list) {
     if(!B||!B.DAILY_SLIPS_KEY)return;
-    localStorage.setItem(B.DAILY_SLIPS_KEY,JSON.stringify(B.validateDailySlips(list)));
+    try{localStorage.setItem(B.DAILY_SLIPS_KEY,JSON.stringify(B.validateDailySlips(list)));}catch{}
   }
   function renderFortuneTubeSvg(meta) {
     const accent=meta?.accent||'#496b62';
@@ -2083,7 +3171,7 @@ window.installExpiry110 = function (app) {
     canvas.width=1080;canvas.height=1920;
     const ctx=canvas.getContext('2d');
     const meta=B.getSpeciesMeta(slip.plantId||slip.plantName);
-    const f=slip.fortune||{level:'吉',subtitle:'安穩籤',badgeColor:'#4e7c64',tagline:'',stickNumber:1};
+    const f=slip.fortune||{level:'吉',rankLabel:'吉慶籤',badgeColor:'#4e7c64',tagline:'',stickNumber:1};
     // 1. 9:16 手機限動專用手作和紙底色 + 雙向柔和水彩花暈
     const bgGrad=ctx.createLinearGradient(0,0,1080,1920);
     bgGrad.addColorStop(0,'#faf6ee');bgGrad.addColorStop(0.5,'#f4ede0');bgGrad.addColorStop(1,'#e9dfcc');
@@ -2094,95 +3182,159 @@ window.installExpiry110 = function (app) {
     const halo2=ctx.createRadialGradient(220,1520,30,220,1520,420);
     halo2.addColorStop(0,(meta.accent||'#52796f')+'22');halo2.addColorStop(1,'rgba(255,255,255,0)');
     ctx.fillStyle=halo2;ctx.fillRect(0,0,1080,1920);
-    // 2. 雙層細緻御守海報框
-    ctx.fillStyle='rgba(255,253,249,0.90)';
-    ctx.beginPath();ctx.roundRect(72,110,936,1700,44);ctx.fill();
-    ctx.strokeStyle='#d4c8b2';ctx.lineWidth=2.5;ctx.stroke();
-    ctx.strokeStyle='rgba(196,176,140,0.48)';ctx.lineWidth=1.4;
-    ctx.beginPath();ctx.roundRect(96,134,888,1652,32);ctx.stroke();
-    // 3. 置中刊頭日期與籤號（動態寬度膠囊）
-    ctx.textAlign='center';
-    ctx.fillStyle='#8c8170';ctx.font='600 24px Georgia,"Noto Sans TC",sans-serif';
-    ctx.fillText(`DAILY FORTUNE   ·   ${slip.year}.${String(slip.monthNum).padStart(2,'0')}.${String(slip.dayNum).padStart(2,'0')}  ${slip.weekday}`,540,204);
-    const stickPillText=`第 ${f.stickNumber} 籤${f.ganzhi?' · '+f.ganzhi:''}`;
-    ctx.font='700 23px "Noto Sans TC",sans-serif';
-    const stickPillW=Math.max(204,Math.ceil(ctx.measureText(stickPillText).width)+56);
-    ctx.fillStyle=(f.badgeColor||'#c9543c')+'1c';
-    ctx.beginPath();ctx.roundRect(540-stickPillW/2,232,stickPillW,46,23);ctx.fill();
-    ctx.fillStyle=f.badgeColor||'#c9543c';
-    ctx.fillText(stickPillText,540,264);
-    // 4. 置中朱印大運勢印章（無下方小字）
-    ctx.fillStyle=f.badgeColor||'#c9543c';
-    ctx.beginPath();ctx.roundRect(433,312,214,214,36);ctx.fill();
-    ctx.strokeStyle='rgba(255,253,248,0.45)';ctx.lineWidth=2.6;
-    ctx.beginPath();ctx.roundRect(448,327,184,184,26);ctx.stroke();
-    ctx.fillStyle='#fffdf8';ctx.font='700 88px Georgia,"Noto Serif TC",serif';
-    ctx.fillText(f.level,540,450);
-    // 5. 詩意短評與守護花
     const wrapLines=(text,maxW,font)=>{
       ctx.font=font;const lines=[];let cur='';
       for(const ch of String(text||'')){if(ctx.measureText(cur+ch).width>maxW){lines.push(cur);cur=ch;}else cur+=ch;}
       if(cur)lines.push(cur);return lines;
     };
-    ctx.fillStyle='#2b2620';let ty=590;
-    for(const wl of wrapLines(f.tagline,740,'700 34px "Noto Serif TC","Noto Sans TC",serif').slice(0,2)){ctx.fillText(wl,540,ty);ty+=48;}
-    ctx.fillStyle=meta.accent||'#3e6b5e';ctx.font='600 24px "Noto Sans TC",sans-serif';
-    ctx.fillText(`今日守護花：${slip.plantName}  ·  ${slip.flowerLanguage}`,540,ty+14);
-    // 6. 幸運三欄速覽
-    const ly=Math.max(ty+62,742);
-    ctx.fillStyle='#f7f2e8';ctx.beginPath();ctx.roundRect(136,ly,808,128,24);ctx.fill();
-    ctx.strokeStyle='#e5dccb';ctx.lineWidth=1.4;ctx.stroke();
-    const cols=[{x:270,l:'幸運數字',v:(slip.luckyNumbers||[]).join(' · '),c:f.badgeColor||'#c9543c',f:'700 33px Georgia,serif'},
-      {x:540,l:'幸運色',v:slip.luckyColor?.name||'青瓷綠',c:'#2b2620',f:'700 27px "Noto Sans TC",sans-serif',sw:slip.luckyColor?.hex||'#5c8a78'},
-      {x:810,l:'吉時・方位',v:`${(slip.luckyTime||'').replace(/^\S+\s*/,'')} ${slip.luckyDirection||''}`,c:'#2b2620',f:'600 23px "Noto Sans TC",sans-serif'}];
-    cols.forEach((col,i)=>{
-      if(i>0){ctx.strokeStyle='#e2d9c8';ctx.beginPath();ctx.moveTo(136+269*i,ly+26);ctx.lineTo(136+269*i,ly+102);ctx.stroke();}
-      ctx.fillStyle='#857b6b';ctx.font='600 20px "Noto Sans TC",sans-serif';ctx.fillText(col.l,col.x,ly+45);
-      ctx.fillStyle=col.c;ctx.font=col.f;
-      if(col.sw){ctx.fillText(col.v,col.x+14,ly+94);ctx.fillStyle=col.sw;ctx.beginPath();ctx.arc(col.x-54,ly+85,10,0,Math.PI*2);ctx.fill();}
-      else ctx.fillText(col.v,col.x,ly+94);
-    });
-    // 7. 三項運勢能量條與各自一句話詳解
-    const ay=ly+150;
-    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.roundRect(136,ay,808,282,24);ctx.fill();
-    ctx.strokeStyle='#ebe3d5';ctx.stroke();
-    ctx.textAlign='left';
-    let aRowY=ay+46;
-    (slip.aspects||[]).forEach((a,i)=>{
-      if(i>0){ctx.strokeStyle='#efe8dc';ctx.beginPath();ctx.moveTo(168,aRowY-26);ctx.lineTo(912,aRowY-26);ctx.stroke();}
-      ctx.fillStyle='#2b2620';ctx.font='700 24px "Noto Sans TC",sans-serif';ctx.fillText(a.label,168,aRowY);
-      for(let k=0;k<5;k++){ctx.fillStyle=k<a.score?(f.badgeColor||'#c9543c'):'#e0d8c8';ctx.beginPath();ctx.arc(810+k*22,aRowY-8,7,0,Math.PI*2);ctx.fill();}
-      ctx.fillStyle='#5c5448';ctx.font='500 22px "Noto Sans TC",sans-serif';ctx.fillText(a.note,168,aRowY+34);
-      aRowY+=90;
-    });
-    // 8. 雙欄 宜 / 忌
-    const by=ay+304;
-    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.roundRect(136,by,390,182,22);ctx.fill();ctx.strokeStyle='#ebe3d5';ctx.stroke();
-    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.roundRect(554,by,390,182,22);ctx.fill();ctx.strokeStyle='#ebe3d5';ctx.stroke();
-    ctx.fillStyle=meta.accent||'#3e6b5e';ctx.font='700 25px "Noto Sans TC",sans-serif';ctx.fillText('宜',168,by+44);
-    ctx.fillStyle='#2f2a24';let y1=by+80;
-    for(const line of (slip.doList||[]).slice(0,2)){for(const wl of wrapLines(line,326,'500 21px "Noto Sans TC",sans-serif').slice(0,2)){ctx.fillText(wl,168,y1);y1+=28;}y1+=4;}
-    ctx.fillStyle='#b34c3c';ctx.font='700 25px "Noto Sans TC",sans-serif';ctx.fillText('忌',586,by+44);
-    ctx.fillStyle='#453e37';let y2=by+80;
-    for(const line of (slip.avoidList||[]).slice(0,2)){for(const wl of wrapLines(line,326,'500 21px "Noto Sans TC",sans-serif').slice(0,2)){ctx.fillText(wl,586,y2);y2+=28;}y2+=4;}
-    // 9. 幸運陪伴物
-    const cy=by+202;
-    ctx.fillStyle=(meta.bloomColor||'#c9a97c')+'1c';ctx.beginPath();ctx.roundRect(136,cy,808,110,22);ctx.fill();
-    ctx.strokeStyle=(meta.bloomColor||'#c9a97c')+'44';ctx.stroke();
-    ctx.fillStyle='#786f60';ctx.font='600 20px "Noto Sans TC",sans-serif';ctx.fillText('今日幸運陪伴物',170,cy+38);
-    ctx.fillStyle='#2b2620';ctx.font='700 28px "Noto Sans TC",sans-serif';
-    ctx.fillText(slip.luckyItem?slip.luckyItem.name:'把身邊每一樣物品都好好照顧',170,cy+80);
-    // 10. 公廟四句籤詩（兩行對仗排版）與 9:16 刊尾署名
+    const accentColor=f.badgeColor||'#c24b35';
+    // 2. 雙層細緻御守海報框
+    ctx.fillStyle='rgba(255,253,249,0.92)';
+    ctx.beginPath();ctx.roundRect(64,84,952,1752,44);ctx.fill();
+    ctx.strokeStyle='#d4c8b2';ctx.lineWidth=2.5;ctx.stroke();
+    ctx.strokeStyle='rgba(196,176,140,0.48)';ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.roundRect(88,108,904,1704,32);ctx.stroke();
+    // 3. 置中刊頭日期與籤號膠囊（含五行屬性）
     ctx.textAlign='center';
-    ctx.fillStyle='#4a4339';
-    const poemFont='500 26px "Noto Serif TC","Noto Sans TC",serif';
+    ctx.fillStyle='#8c8170';ctx.font='600 22px Georgia,"Noto Sans TC",sans-serif';
+    ctx.fillText(`DAILY FORTUNE   ·   ${slip.year}.${String(slip.monthNum).padStart(2,'0')}.${String(slip.dayNum).padStart(2,'0')}  ${slip.weekday}`,540,166);
+    const stickPillText=`第 ${f.stickNumber} 籤${f.ganzhi?' · '+f.ganzhi:''}${f.element?' · '+f.element:''}`;
+    ctx.font='700 22px "Noto Sans TC",sans-serif';
+    const stickPillW=Math.max(240,Math.ceil(ctx.measureText(stickPillText).width)+52);
+    ctx.fillStyle=accentColor+'1a';
+    ctx.beginPath();ctx.roundRect(540-stickPillW/2,188,stickPillW,44,22);ctx.fill();
+    ctx.strokeStyle=accentColor+'40';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle=accentColor;
+    ctx.fillText(stickPillText,540,218);
+    // 4. 朱印方章（左側）+ 詩題 + 典故 + 守護花（右側）
+    ctx.fillStyle=accentColor;
+    ctx.beginPath();ctx.roundRect(128,266,180,180,32);ctx.fill();
+    ctx.strokeStyle='rgba(255,253,248,0.45)';ctx.lineWidth=2.4;
+    ctx.beginPath();ctx.roundRect(142,280,152,152,24);ctx.stroke();
+    ctx.fillStyle='#fffdf8';ctx.font='700 62px Georgia,"Noto Serif TC",serif';
+    ctx.fillText(f.level,218,360);
+    ctx.fillStyle='rgba(255,253,248,0.88)';ctx.font='600 22px "Noto Sans TC",sans-serif';
+    ctx.fillText(f.rankLabel||'平安籤',218,408);
+
+    ctx.textAlign='left';
+    ctx.fillStyle='#241d15';ctx.font='700 40px "Noto Serif TC","Noto Sans TC",serif';
+    ctx.fillText(f.headline||f.tagline||'',340,326);
+    if(f.allusion){
+      const alText=`典故：${f.allusion}`;
+      ctx.font='600 23px "Noto Sans TC",sans-serif';
+      const alW=Math.ceil(ctx.measureText(alText).width)+36;
+      ctx.fillStyle='#efe7d8';ctx.beginPath();ctx.roundRect(340,350,alW,42,10);ctx.fill();
+      ctx.strokeStyle='#dfd3bc';ctx.lineWidth=1.4;ctx.stroke();
+      ctx.fillStyle='#5c5040';ctx.fillText(alText,358,379);
+    }
+    ctx.fillStyle=meta.accent||'#3e6b5e';ctx.font='600 22px "Noto Sans TC",sans-serif';
+    ctx.fillText(`守護花：${slip.plantName} · ${slip.flowerLanguage}`,340,428);
+
+    // 5. 古風「詩曰」框
+    const py=478;
+    ctx.fillStyle='#fcf8f0';ctx.beginPath();ctx.roundRect(128,py,824,154,22);ctx.fill();
+    ctx.strokeStyle='#dfd3bc';ctx.lineWidth=1.6;ctx.stroke();
+    ctx.strokeStyle=accentColor;ctx.lineWidth=2;
+    ctx.beginPath();ctx.roundRect(156,py+38,40,78,8);ctx.stroke();
+    ctx.fillStyle=accentColor;ctx.textAlign='center';ctx.font='700 22px "Noto Serif TC",serif';
+    ctx.fillText('詩',176,py+69);ctx.fillText('曰',176,py+102);
+    const poemFont='700 31px "Noto Serif TC","Noto Sans TC",serif';
     const poemRaw=f.poem||slip.quote||'';
-    const poemLines=splitTemplePoemLines(poemRaw).flatMap(l=>wrapLines(l,760,poemFont)).slice(0,2);
-    const poemStartY=poemLines.length>1?Math.min(1612,Math.max(cy+164,1580)):1632;
-    ctx.font=poemFont;
-    poemLines.forEach((line,idx)=>ctx.fillText(line,540,poemStartY+idx*44));
-    ctx.fillStyle='#968c7b';ctx.font='600 21px Georgia,"Noto Sans TC",sans-serif';
-    ctx.fillText('期效管家  ·  把日子，照顧好。',540,1738);
+    const poemLines=splitTemplePoemLines(poemRaw).flatMap(l=>wrapLines(l,690,poemFont)).slice(0,2);
+    ctx.fillStyle='#2b2218';ctx.font=poemFont;
+    poemLines.forEach((line,idx)=>ctx.fillText(line,576,py+64+idx*52));
+
+    // 6. 聖意・解曰
+    const sy=py+178;
+    const interpLines=wrapLines(f.interpretation||f.tagline||'',752,'500 24px "Noto Sans TC",sans-serif').slice(0,4);
+    const sh=76+interpLines.length*38;
+    ctx.fillStyle='rgba(255,255,255,0.88)';ctx.beginPath();ctx.roundRect(128,sy,824,sh,22);ctx.fill();
+    ctx.strokeStyle='#e6dbc7';ctx.lineWidth=1.4;ctx.stroke();
+    ctx.textAlign='left';
+    ctx.fillStyle=accentColor;ctx.fillRect(156,sy+26,6,22);
+    ctx.font='700 22px "Noto Sans TC",sans-serif';ctx.fillText('聖意・解曰',172,sy+45);
+    ctx.fillStyle='#3f362c';ctx.font='500 24px "Noto Sans TC",sans-serif';
+    interpLines.forEach((line,idx)=>ctx.fillText(line,156,sy+86+idx*38));
+
+    // 7. 幸運三欄速覽
+    const ly=sy+sh+22;
+    ctx.fillStyle='#f5eee1';ctx.beginPath();ctx.roundRect(128,ly,824,114,22);ctx.fill();
+    ctx.strokeStyle='#e2d6c0';ctx.lineWidth=1.4;ctx.stroke();
+    ctx.textAlign='center';
+    const cols=[
+      {x:265,l:'幸運數字',v:(slip.luckyNumbers||[]).join(' · '),c:accentColor,f:'700 32px Georgia,serif'},
+      {x:540,l:'幸運色',v:slip.luckyColor?.name||'青瓷綠',c:'#2b2620',f:'700 26px "Noto Sans TC",sans-serif',sw:slip.luckyColor?.hex||'#5c8a78'},
+      {x:815,l:'吉時・方位',v:`${(slip.luckyTime||'').replace(/^\S+\s*/,'')} ${slip.luckyDirection||''}`,c:'#2b2620',f:'600 23px "Noto Sans TC",sans-serif'}
+    ];
+    cols.forEach((col,i)=>{
+      if(i>0){ctx.strokeStyle='#ded1ba';ctx.beginPath();ctx.moveTo(128+275*i,ly+22);ctx.lineTo(128+275*i,ly+92);ctx.stroke();}
+      ctx.fillStyle='#7c705f';ctx.font='600 19px "Noto Sans TC",sans-serif';ctx.fillText(col.l,col.x,ly+40);
+      ctx.fillStyle=col.c;ctx.font=col.f;
+      if(col.sw){ctx.fillText(col.v,col.x+14,ly+84);ctx.fillStyle=col.sw;ctx.beginPath();ctx.arc(col.x-52,ly+76,9,0,Math.PI*2);ctx.fill();}
+      else ctx.fillText(col.v,col.x,ly+84);
+    });
+
+    // 8. 6 大面向傳統解曰（2×3 矩陣）
+    const ay=ly+136;
+    const isGrid=(slip.aspects||[]).length>=4;
+    const rows=isGrid?Math.ceil((slip.aspects||[]).length/2):(slip.aspects||[]).length;
+    const boxH=isGrid?70+rows*104:70+rows*82;
+    ctx.fillStyle='rgba(255,255,255,0.9)';ctx.beginPath();ctx.roundRect(128,ay,824,boxH,22);ctx.fill();
+    ctx.strokeStyle='#e6dbc7';ctx.lineWidth=1.4;ctx.stroke();
+    ctx.textAlign='left';
+    ctx.fillStyle=accentColor;ctx.fillRect(156,ay+24,6,22);
+    ctx.font='700 22px "Noto Sans TC",sans-serif';ctx.fillText('各項指引（傳統解曰）',172,ay+43);
+    if(isGrid){
+      (slip.aspects||[]).slice(0,6).forEach((a,idx)=>{
+        const col=idx%2, row=Math.floor(idx/2);
+        const gx=156+col*392, gy=ay+66+row*102;
+        ctx.fillStyle='#faf6ee';ctx.beginPath();ctx.roundRect(gx,gy,376,90,14);ctx.fill();
+        ctx.strokeStyle='#e9dfcd';ctx.lineWidth=1.2;ctx.stroke();
+        ctx.fillStyle='#2b231a';ctx.font='700 23px "Noto Sans TC",sans-serif';ctx.fillText(a.label,gx+16,gy+34);
+        if(a.tag){
+          ctx.font='700 18px "Noto Sans TC",sans-serif';
+          const tw=Math.ceil(ctx.measureText(a.tag).width)+22;
+          ctx.fillStyle=accentColor+'16';ctx.beginPath();ctx.roundRect(gx+360-tw,gy+12,tw,30,15);ctx.fill();
+          ctx.fillStyle=accentColor;ctx.textAlign='center';ctx.fillText(a.tag,gx+360-tw/2,gy+34);ctx.textAlign='left';
+        }
+        ctx.fillStyle='#564b3e';ctx.font='500 21px "Noto Sans TC",sans-serif';
+        const nl=wrapLines(a.note,344,'500 21px "Noto Sans TC",sans-serif').slice(0,1)[0]||'';
+        ctx.fillText(nl,gx+16,gy+69);
+      });
+    } else {
+      let aRowY=ay+84;
+      (slip.aspects||[]).forEach((a,i)=>{
+        if(i>0){ctx.strokeStyle='#efe8dc';ctx.beginPath();ctx.moveTo(156,aRowY-26);ctx.lineTo(924,aRowY-26);ctx.stroke();}
+        ctx.fillStyle='#2b2620';ctx.font='700 23px "Noto Sans TC",sans-serif';ctx.fillText(a.label,156,aRowY);
+        ctx.fillStyle='#5c5448';ctx.font='500 21px "Noto Sans TC",sans-serif';ctx.fillText(a.note,156,aRowY+32);
+        aRowY+=80;
+      });
+    }
+
+    // 9. 雙欄 宜 / 忌（緊扣籤意）
+    const by=ay+boxH+22;
+    const bh=168;
+    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.roundRect(128,by,400,bh,20);ctx.fill();ctx.strokeStyle='#e6dbc7';ctx.stroke();
+    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.roundRect(552,by,400,bh,20);ctx.fill();ctx.strokeStyle='#e6dbc7';ctx.stroke();
+    ctx.fillStyle='#2f6653';ctx.font='700 23px "Noto Sans TC",sans-serif';ctx.fillText('宜',158,by+40);
+    ctx.fillStyle='#3f362c';let y1=by+76;
+    for(const line of (slip.doList||[]).slice(0,2)){for(const wl of wrapLines(`· ${line}`,344,'500 20px "Noto Sans TC",sans-serif').slice(0,2)){ctx.fillText(wl,158,y1);y1+=28;}y1+=4;}
+    ctx.fillStyle='#9f3e32';ctx.font='700 23px "Noto Sans TC",sans-serif';ctx.fillText('忌',582,by+40);
+    ctx.fillStyle='#453e37';let y2=by+76;
+    for(const line of (slip.avoidList||[]).slice(0,2)){for(const wl of wrapLines(`· ${line}`,344,'500 20px "Noto Sans TC",sans-serif').slice(0,2)){ctx.fillText(wl,582,y2);y2+=28;}y2+=4;}
+
+    // 10. 幸運陪伴物
+    const cy=Math.min(1636,by+bh+22);
+    ctx.fillStyle=accentColor+'14';ctx.beginPath();ctx.roundRect(128,cy,824,96,20);ctx.fill();
+    ctx.strokeStyle=accentColor+'38';ctx.stroke();
+    ctx.fillStyle=accentColor;ctx.font='700 19px "Noto Sans TC",sans-serif';ctx.fillText('今日幸運陪伴物',158,cy+35);
+    ctx.fillStyle='#2b2620';ctx.font='700 26px "Noto Sans TC",sans-serif';
+    ctx.fillText(slip.luckyItem?`${slip.luckyItem.name}（陪伴 ${slip.luckyItem.elapsedDays} 天）`:'把身邊每一樣物品都好好照顧',158,cy+72);
+
+    // 11. 刊尾署名
+    ctx.textAlign='center';
+    ctx.fillStyle='#8c7f6c';ctx.font='600 21px Georgia,"Noto Sans TC",sans-serif';
+    ctx.fillText('期效管家  ·  把日子，照顧好。',540,1780);
     return canvas;
   }
   function canvasToPngBlob(canvas) {
@@ -2367,16 +3519,21 @@ window.installExpiry110 = function (app) {
   }
   function renderDailySlipResult(slip, slips, justDrawn = false) {
     const meta=B.getSpeciesMeta(slip.plantId||slip.plantName);
-    const f=slip.fortune||{level:'吉',subtitle:'安穩籤',badgeColor:'#4e7c64',tagline:'',stickNumber:1};
-    const renderDots=score=>`<span class="fortune-dots" aria-label="${score} 分（滿分 5 分）">${[1,2,3,4,5].map(i=>`<i class="${i<=score?'on':''}"></i>`).join('')}</span>`;
-    const aspectsHtml=(slip.aspects||[]).map(a=>`<div class="fortune-aspect-row"><div class="fortune-aspect-head"><span>${esc(a.label)}</span>${renderDots(a.score)}</div><p>${esc(a.note)}</p></div>`).join('');
+    const f=slip.fortune||{level:'吉',rankLabel:'吉慶籤',badgeColor:'#4e7c64',tagline:'',stickNumber:1};
+    const isGrid=(slip.aspects||[]).length>=4;
+    const aspectsHtml=isGrid
+      ? `<div class="fortune-pro-section"><div class="fortune-pro-sec-head">各項指引（傳統解曰）</div><div class="fortune-aspects-grid">${(slip.aspects||[]).slice(0,6).map(a=>`<div class="fortune-asp-cell"><div class="fortune-asp-top"><span class="fortune-asp-name">${esc(a.label)}</span>${a.tag?`<span class="fortune-asp-tag">${esc(a.tag)}</span>`:''}</div><div class="fortune-asp-note">${esc(a.note)}</div></div>`).join('')}</div></div>`
+      : `<div class="fortune-aspects-box">${(slip.aspects||[]).map(a=>`<div class="fortune-aspect-row"><div class="fortune-aspect-head"><span>${esc(a.label)}</span><span class="fortune-dots" aria-label="${a.score} 分（滿分 5 分）">${[1,2,3,4,5].map(i=>`<i class="${i<=a.score?'on':''}"></i>`).join('')}</span></div><p>${esc(a.note)}</p></div>`).join('')}</div>`;
     const luckyHtml=slip.luckyItem
       ? `<div class="slip-lucky-strip"><div class="slip-lucky-strip-copy"><span class="sls-tag">幸運物</span><strong>${esc(slip.luckyItem.name)}</strong><span class="sls-sub">陪伴 ${slip.luckyItem.elapsedDays} 天</span></div><button type="button" class="slip-lucky-open" id="btnSlipOpenLucky">查看</button></div>`
       : '';
-    const doText=(slip.doList||[])[0]||'';
-    const avoidText=(slip.avoidList||[])[0]||'';
+    const doListItems=(slip.doList||[]).slice(0,2).map(d=>`<li>${esc(d)}</li>`).join('');
+    const avoidListItems=(slip.avoidList||[]).slice(0,2).map(a=>`<li>${esc(a)}</li>`).join('');
     const poemHtml=splitTemplePoemLines(f.poem||slip.quote).map(esc).join('<br>');
-    open('今日運勢籤',`<div class="paper-slip-card is-editorial ${justDrawn?'is-just-drawn':''}" style="--slip-accent:${esc(meta.accent)};--slip-bloom:${esc(meta.bloomColor)};--fortune-color:${esc(f.badgeColor)}"><div class="paper-slip-inner"><div class="fortune-compact-hero"><div class="fortune-seal-box"><span class="fortune-seal-level">${esc(f.level)}</span></div><div class="fortune-hero-mid"><div class="fortune-hero-meta"><span>${slip.year}.${String(slip.monthNum).padStart(2,'0')}.${String(slip.dayNum).padStart(2,'0')} ${esc(slip.weekday)}</span><span class="fortune-stick-no">第 ${f.stickNumber} 籤${f.ganzhi?`・${esc(f.ganzhi)}`:''}</span></div><p class="fortune-tagline">${esc(f.tagline)}</p><div class="fortune-flower-caption"><strong>${esc(slip.plantName)}</strong> · ${esc(slip.flowerLanguage)}</div></div><div class="fortune-flower-medallion">${B.renderFlowerPortraitSvg(slip.plantId)}</div></div><div class="fortune-lucky-grid"><div class="fortune-lucky-cell"><span class="flc-label">幸運數字</span><strong class="flc-value flc-num">${esc((slip.luckyNumbers||[]).join(' · '))}</strong></div><div class="fortune-lucky-cell"><span class="flc-label">幸運色</span><strong class="flc-value"><i class="flc-swatch" style="background:${esc(slip.luckyColor?.hex||'#5c8a78')}"></i>${esc(slip.luckyColor?.name||'青瓷綠')}</strong></div><div class="fortune-lucky-cell"><span class="flc-label">吉時・方位</span><strong class="flc-value flc-small">${esc((slip.luckyTime||'').replace(/^\S+\s*/,''))} ${esc(slip.luckyDirection||'')}</strong></div></div><div class="fortune-aspects-box">${aspectsHtml}</div><div class="paper-slip-almanac is-two-col"><div class="slip-col"><span class="slip-badge is-do">宜</span><span class="slip-col-text">${esc(doText)}</span></div><div class="slip-col"><span class="slip-badge is-avoid">忌</span><span class="slip-col-text">${esc(avoidText)}</span></div></div>${luckyHtml}<p class="paper-slip-quote">${poemHtml}</p></div></div><div class="fortune-action-row"><button type="button" class="fortune-share-primary" id="btnShareSlipNative">分享 / 下載</button>${button('btnCopySlipImg','複製圖片')}${button('btnReplayFortuneDraw','重播')}${button('btnOpenSlipWall',`日籤牆(${slips.length})`)}</div>`,'dailySlip');
+    const stickPillText=`第 ${f.stickNumber} 籤${f.ganzhi?` · ${esc(f.ganzhi)}`:''}${f.element?` · ${esc(f.element)}`:''}`;
+    const allusionHtml=f.allusion?`<div class="fortune-allusion-chip">典故：<b>${esc(f.allusion)}</b></div>`:'';
+    const interpHtml=f.interpretation?`<div class="fortune-pro-section"><div class="fortune-pro-sec-head">聖意・解曰</div><p class="fortune-interp-text">${esc(f.interpretation)}</p></div>`:'';
+    open('今日運勢籤',`<div class="paper-slip-card is-editorial is-pro-slip ${justDrawn?'is-just-drawn':''}" style="--slip-accent:${esc(meta.accent)};--slip-bloom:${esc(meta.bloomColor)};--fortune-color:${esc(f.badgeColor)}"><div class="paper-slip-inner"><div class="fortune-pro-topbar"><span>${slip.year}.${String(slip.monthNum).padStart(2,'0')}.${String(slip.dayNum).padStart(2,'0')} ${esc(slip.weekday)}</span><span class="fortune-stick-no">${stickPillText}</span></div><div class="fortune-compact-hero"><div class="fortune-seal-box"><span class="fortune-seal-level">${esc(f.level)}</span>${f.rankLabel?`<span class="fortune-seal-sub">${esc(f.rankLabel)}</span>`:''}</div><div class="fortune-hero-mid"><p class="fortune-tagline">${esc(f.headline||f.tagline)}</p>${allusionHtml}<div class="fortune-flower-caption">守護花：<strong>${esc(slip.plantName)}</strong> · ${esc(slip.flowerLanguage)}</div></div></div><div class="fortune-poem-frame"><span class="fortune-poem-stamp" aria-hidden="true">詩曰</span><p class="fortune-poem-lines">${poemHtml}</p></div>${interpHtml}<div class="fortune-lucky-grid"><div class="fortune-lucky-cell"><span class="flc-label">幸運數字</span><strong class="flc-value flc-num">${esc((slip.luckyNumbers||[]).join(' · '))}</strong></div><div class="fortune-lucky-cell"><span class="flc-label">幸運色</span><strong class="flc-value"><i class="flc-swatch" style="background:${esc(slip.luckyColor?.hex||'#5c8a78')}"></i>${esc(slip.luckyColor?.name||'青瓷綠')}</strong></div><div class="fortune-lucky-cell"><span class="flc-label">吉時・方位</span><strong class="flc-value flc-small">${esc((slip.luckyTime||'').replace(/^\S+\s*/,''))} ${esc(slip.luckyDirection||'')}</strong></div></div>${aspectsHtml}<div class="paper-slip-almanac is-two-col is-pro-almanac"><div class="slip-col-pro"><span class="slip-badge-pill is-do">宜</span><ul class="slip-pro-list">${doListItems}</ul></div><div class="slip-col-pro"><span class="slip-badge-pill is-avoid">忌</span><ul class="slip-pro-list">${avoidListItems}</ul></div></div>${luckyHtml}<div class="fortune-pro-footer">期效管家 · 把日子，照顧好。</div></div></div><div class="fortune-action-row"><button type="button" class="fortune-share-primary" id="btnShareSlipNative">分享 / 下載</button>${button('btnCopySlipImg','複製圖片')}${button('btnReplayFortuneDraw','重播')}${button('btnOpenSlipWall',`日籤牆(${slips.length})`)}</div>`,'dailySlip');
     $('btnShareSlipNative').onclick=()=>shareOrDownloadDailySlip(slip);
     $('btnCopySlipImg').onclick=()=>copyDailySlipImage(slip);
     $('btnReplayFortuneDraw').onclick=()=>openDailySlip(false,true);
@@ -2412,31 +3569,33 @@ window.installExpiry110 = function (app) {
       open('今日抽籤',`<div class="fortune-draw-stage is-shaking" id="fortuneDrawStage" style="--slip-accent:${esc(meta.accent)};--slip-bloom:${esc(meta.bloomColor)}"><span class="fortune-ritual-halo" aria-hidden="true"></span><span class="fortune-sparks" aria-hidden="true"><i class="fs1"></i><i class="fs2"></i><i class="fs3"></i><i class="fs4"></i><i class="fs5"></i><i class="fs6"></i><i class="fs7"></i><i class="fs8"></i><i class="fs9"></i><i class="fs10"></i><i class="fs11"></i><i class="fs12"></i></span>${renderFortuneTubeSvg(meta)}<p class="fortune-draw-status" id="fortuneDrawStatus">正在搖動籤筒，替你抽出今日運勢…</p><button type="button" class="fortune-skip-btn" id="btnSkipFortuneDraw">立即揭曉</button></div>`,'dailySlipDraw');
       if(!reduced)playFortuneShakeSound();
       if(navigator.vibrate)try{navigator.vibrate([12,45,14,45,18]);}catch{}
+      let revealed=false;
       const finishReveal=()=>{
+        if(revealed)return;
+        if((!dialog.open&&!dialog.hasAttribute('open'))||dialogPurpose!=='dailySlipDraw')return;
+        revealed=true;
         clearFortuneTimers();
-        if(!dialog.open||dialogPurpose!=='dailySlipDraw')return;
-        playFortuneRevealSound();
-        const nextSlips=B.upsertDailySlip(loadDailySlips(),slip);
-        saveDailySlips(nextSlips);
-        let bonusMsg='';
-        if(!alreadyDrawn&&typeof B.grantFortuneWaterBonus==='function'){
-          const curState=loadBotanicalState();
-          const beforeV=B.describeView(curState,today);
-          const bonus=B.grantFortuneWaterBonus(curState,today);
-          if(bonus.granted){
-            saveBotanicalState(bonus.state);
-            const afterV=B.describeView(bonus.state,today);
-            const growFrom=afterV.speciesId===beforeV.speciesId?beforeV.days:-1;
-            renderBotanical(growFrom);
-            if(bonus.justFullBloom)playFullBloomSound(true);
-            bonusMsg=bonus.message||'';
-          } else {
-            renderBotanical();
-          }
-        } else {
-          renderBotanical();
+        try{playFortuneRevealSound();}catch{}
+        let nextSlips=existingSlips;
+        try{
+          nextSlips=B.upsertDailySlip(loadDailySlips(),slip);
+          saveDailySlips(nextSlips);
+        }catch{
+          try{nextSlips=B.upsertDailySlip(existingSlips,slip);}catch{}
         }
+        let bonusMsg='';
+        try{
+          if(!alreadyDrawn&&typeof B.grantFortuneWaterBonus==='function'){
+            const curState=loadBotanicalState();
+            const bonus=B.grantFortuneWaterBonus(curState,today);
+            if(bonus.granted){
+              saveBotanicalState(bonus.state);
+              bonusMsg=bonus.message||'';
+            }
+          }
+        }catch{}
         renderDailySlipResult(slip,nextSlips,true);
+        try{renderBotanical();}catch{}
         if(bonusMsg)setTimeout(()=>app.toast(bonusMsg),420);
       };
       $('btnSkipFortuneDraw').onclick=finishReveal;
@@ -2445,15 +3604,23 @@ window.installExpiry110 = function (app) {
         fortuneDrawTimers.push(setTimeout(finishReveal,260));
       } else {
         fortuneDrawTimers.push(setTimeout(()=>{
+          if(revealed)return;
           const stage=$('fortuneDrawStage'), status=$('fortuneDrawStatus');
-          if(!stage||!dialog.open||dialogPurpose!=='dailySlipDraw')return;
+          if(!stage||(!dialog.open&&!dialog.hasAttribute('open'))||dialogPurpose!=='dailySlipDraw')return;
           stage.classList.remove('is-shaking');
           stage.classList.add('is-rising');
           if(status)status.textContent=`抽出第 ${slip.fortune.stickNumber} 籤，展開今日運勢…`;
-          playFortuneRiseSound();
+          const rays=stage.querySelector('.ft-aura-rays');
+          if(rays){
+            rays.addEventListener('animationend',()=>{
+              if(!revealed)fortuneDrawTimers.push(setTimeout(finishReveal,120));
+            },{once:true});
+          }
+          try{playFortuneRiseSound();}catch{}
           if(navigator.vibrate)try{navigator.vibrate(22);}catch{}
         },1150));
         fortuneDrawTimers.push(setTimeout(finishReveal,2000));
+        fortuneDrawTimers.push(setTimeout(finishReveal,2550));
       }
       return;
     }
@@ -3431,6 +4598,379 @@ window.installExpiry110 = function (app) {
   window.addEventListener('pagehide',stopLiveUpdates);
   window.addEventListener('focus',checkWidgetLaunchAction);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLiveUpdates();else {if(B&&lastRenderedDay!==app.today()){renderBotanical();renderSharedGarden();}syncAndroidWidget();startLiveUpdates();if(connection?.dirty)sync(false);checkWidgetLaunchAction();}});
-  cleanupSharedDeleted();backfillCachedEditors();refresh();if(connection)setTimeout(()=>sync(false),500);setTimeout(checkWidgetLaunchAction,350);
-  return {snapshot,backup,previewImport,fillForm,validateForm,decorate,decorateCard,logItemUsage,onItemArchived,openMonthlyDigestModal,openWidgetPreviewModal,syncWidget:syncAndroidWidget,openDailySlip,openSharedGardenDetail,refresh,sheet,changed,sync,applySnapshot,openSharedItem,prepareSharedEditor,quickShared,sharedSnapshot:()=>structuredClone(sharedData),applySharedSnapshot,sharedCategories,sharedIcon,saveSharedItem,sharedAction,openSharedCategories,openSharedPicker};
+  // 啟動後分批背景預熱（圖鑑 32 種花朵 SVG、8 位訪客 SVG、今日抽籤資料、旅遊清單與音效引擎），讓點擊任何功能都即時順暢
+  function scheduleStartupPreload() {
+    const runIdle = (fn, delay) => {
+      setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(() => { try { fn(); } catch {} }, { timeout: 600 });
+        } else {
+          try { fn(); } catch {}
+        }
+      }, delay);
+    };
+    // 1. 預先渲染旅遊行程清單，切換至「旅遊行程」免重建 DOM
+    runIdle(() => {
+      window.dispatchEvent(new Event('app:preload-trips'));
+    }, 180);
+    // 2. 分批預熱全植物圖鑑 32 種花朵 SVG（寫入 botanical.js 快取）
+    if (B && typeof B.getAllCatalogEntries === 'function' && typeof B.renderFlowerPortraitSvg === 'function') {
+      const catalog = B.getAllCatalogEntries();
+      const mid = Math.ceil(catalog.length / 2);
+      runIdle(() => {
+        for (let i = 0; i < mid; i++) B.renderFlowerPortraitSvg(catalog[i].id);
+      }, 320);
+      runIdle(() => {
+        for (let i = mid; i < catalog.length; i++) B.renderFlowerPortraitSvg(catalog[i].id);
+      }, 520);
+    }
+    // 3. 預熱 8 位花間訪客 SVG（原色與剪影）與今日運勢籤資料
+    runIdle(() => {
+      if (B && typeof B.getAllVisitors === 'function' && typeof B.renderVisitorSvg === 'function') {
+        for (const v of B.getAllVisitors()) {
+          B.renderVisitorSvg(v.id);
+          B.renderVisitorSvg(v.id, { silhouette: true });
+        }
+      }
+      if (B && typeof B.generateDailySlip === 'function') {
+        B.generateDailySlip(loadBotanicalState(), app.data().items, app.today(), new Date());
+      }
+    }, 700);
+    // 4. 首次觸控即靜默預熱 Web AudioContext，消除第一次點訪客/澆水/抽籤的音效延遲
+    const warmAudioOnce = () => {
+      try {
+        const ctx = getAudioCtx();
+        if (ctx) getSoundMaster(ctx);
+      } catch {}
+    };
+    window.addEventListener('pointerdown', warmAudioOnce, { once: true, passive: true });
+  }
+  function openImageViewer(src, title = '') {
+    const cleanSrc = typeof src === 'string' ? src.trim() : '';
+    if (!cleanSrc || /^javascript:/i.test(cleanSrc)) return;
+    let dialog = document.getElementById('globalImageViewer');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'globalImageViewer';
+      dialog.className = 'image-viewer-dialog';
+      dialog.setAttribute('aria-label', '檢視圖片');
+      const shell = document.createElement('div');
+      shell.className = 'image-viewer-shell';
+      const bar = document.createElement('div');
+      bar.className = 'image-viewer-bar';
+      const caption = document.createElement('p');
+      caption.className = 'image-viewer-caption';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'image-viewer-close';
+      closeBtn.setAttribute('aria-label', '關閉圖片檢視');
+      closeBtn.textContent = '✕';
+      bar.append(caption, closeBtn);
+      const stage = document.createElement('div');
+      stage.className = 'image-viewer-stage';
+      const img = document.createElement('img');
+      img.className = 'image-viewer-img';
+      img.draggable = false;
+      stage.append(img);
+      const hint = document.createElement('p');
+      hint.className = 'image-viewer-hint';
+      hint.textContent = '兩指縮放可放大／還原，點擊空白處關閉';
+      shell.append(bar, stage, hint);
+      dialog.append(shell);
+      document.body.append(dialog);
+
+      const MIN_SCALE = 1;
+      const MAX_SCALE = 4;
+      let scale = 1;
+      let tx = 0;
+      let ty = 0;
+      let gestureMode = 'none'; // 'none' | 'pinch' | 'pan' | 'mouse-pan'
+      let startDist = 0;
+      let startMidX = 0;
+      let startMidY = 0;
+      let startScale = 1;
+      let startTx = 0;
+      let startTy = 0;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panMoved = false;
+      let suppressCloseClickUntil = 0;
+
+      const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
+      const getStageCenter = () => {
+        const rect = stage.getBoundingClientRect();
+        return { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2 };
+      };
+      const clampTranslation = (nextTx, nextTy, nextScale) => {
+        if (nextScale <= 1.001) return { x: 0, y: 0 };
+        const baseW = img.offsetWidth || 0;
+        const baseH = img.offsetHeight || 0;
+        const stageW = stage.clientWidth || 0;
+        const stageH = stage.clientHeight || 0;
+        const maxX = Math.max(0, (baseW * nextScale - stageW) / 2);
+        const maxY = Math.max(0, (baseH * nextScale - stageH) / 2);
+        return { x: clamp(nextTx, -maxX, maxX), y: clamp(nextTy, -maxY, maxY) };
+      };
+      const applyTransform = (animate = false) => {
+        img.classList.toggle('is-gesturing', !animate);
+        img.classList.toggle('is-zoomed', scale > 1.02);
+        img.dataset.zoomScale = scale.toFixed(2);
+        if (scale === 1 && tx === 0 && ty === 0) {
+          img.style.transform = '';
+        } else {
+          img.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+        }
+      };
+      const resetZoom = (animate = false) => {
+        gestureMode = 'none';
+        scale = 1;
+        tx = 0;
+        ty = 0;
+        applyTransform(animate);
+      };
+      const settleZoom = () => {
+        gestureMode = 'none';
+        if (scale <= 1.02) {
+          scale = 1;
+          tx = 0;
+          ty = 0;
+        } else {
+          scale = clamp(scale, MIN_SCALE, MAX_SCALE);
+          const clamped = clampTranslation(tx, ty, scale);
+          tx = clamped.x;
+          ty = clamped.y;
+        }
+        applyTransform(true);
+      };
+      const touchDistance = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const touchMidpoint = (t1, t2) => ({ x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 });
+
+      stage.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          const [t1, t2] = [e.touches[0], e.touches[1]];
+          const mid = touchMidpoint(t1, t2);
+          const { cx, cy } = getStageCenter();
+          gestureMode = 'pinch';
+          startDist = Math.max(10, touchDistance(t1, t2));
+          startMidX = mid.x - cx;
+          startMidY = mid.y - cy;
+          startScale = scale;
+          startTx = tx;
+          startTy = ty;
+          suppressCloseClickUntil = Date.now() + 400;
+          img.classList.add('is-gesturing');
+        } else if (e.touches.length === 1 && scale > 1.02) {
+          e.preventDefault();
+          gestureMode = 'pan';
+          panStartX = e.touches[0].clientX;
+          panStartY = e.touches[0].clientY;
+          startTx = tx;
+          startTy = ty;
+          panMoved = false;
+          img.classList.add('is-gesturing');
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchmove', (e) => {
+        if (gestureMode === 'pinch' && e.touches.length === 2) {
+          e.preventDefault();
+          const [t1, t2] = [e.touches[0], e.touches[1]];
+          const dist = Math.max(10, touchDistance(t1, t2));
+          const mid = touchMidpoint(t1, t2);
+          const { cx, cy } = getStageCenter();
+          const curMidX = mid.x - cx;
+          const curMidY = mid.y - cy;
+          const nextScale = clamp(startScale * (dist / startDist), 0.85, MAX_SCALE + 0.5);
+          const ratio = nextScale / startScale;
+          scale = nextScale;
+          tx = curMidX - (startMidX - startTx) * ratio;
+          ty = curMidY - (startMidY - startTy) * ratio;
+          if (scale > 1.001) {
+            const clamped = clampTranslation(tx, ty, Math.min(scale, MAX_SCALE));
+            tx = clamped.x;
+            ty = clamped.y;
+          }
+          suppressCloseClickUntil = Date.now() + 400;
+          applyTransform(false);
+        } else if (gestureMode === 'pan' && e.touches.length === 1 && scale > 1.02) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - panStartX;
+          const dy = e.touches[0].clientY - panStartY;
+          if (Math.hypot(dx, dy) > 6) {
+            panMoved = true;
+            suppressCloseClickUntil = Date.now() + 400;
+          }
+          const clamped = clampTranslation(startTx + dx, startTy + dy, scale);
+          tx = clamped.x;
+          ty = clamped.y;
+          applyTransform(false);
+        }
+      }, { passive: false });
+
+      const onTouchEnd = (e) => {
+        if (gestureMode === 'pinch') {
+          suppressCloseClickUntil = Date.now() + 400;
+          if (e.touches.length === 1 && scale > 1.02) {
+            scale = clamp(scale, MIN_SCALE, MAX_SCALE);
+            const clamped = clampTranslation(tx, ty, scale);
+            tx = clamped.x;
+            ty = clamped.y;
+            gestureMode = 'pan';
+            panStartX = e.touches[0].clientX;
+            panStartY = e.touches[0].clientY;
+            startTx = tx;
+            startTy = ty;
+            panMoved = true;
+            applyTransform(false);
+          } else if (e.touches.length === 0) {
+            settleZoom();
+          }
+        } else if (gestureMode === 'pan' && e.touches.length === 0) {
+          if (panMoved) suppressCloseClickUntil = Date.now() + 400;
+          settleZoom();
+        }
+      };
+      stage.addEventListener('touchend', onTouchEnd, { passive: true });
+      stage.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0025);
+        const nextScale = clamp(scale * factor, MIN_SCALE, MAX_SCALE);
+        if (nextScale <= 1.02) {
+          resetZoom(true);
+          return;
+        }
+        const { cx, cy } = getStageCenter();
+        const cursorX = e.clientX - cx;
+        const cursorY = e.clientY - cy;
+        const ratio = nextScale / scale;
+        const nextTx = cursorX - (cursorX - tx) * ratio;
+        const nextTy = cursorY - (cursorY - ty) * ratio;
+        scale = nextScale;
+        const clamped = clampTranslation(nextTx, nextTy, scale);
+        tx = clamped.x;
+        ty = clamped.y;
+        applyTransform(false);
+      }, { passive: false });
+
+      stage.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || scale <= 1.02) return;
+        e.preventDefault();
+        gestureMode = 'mouse-pan';
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        startTx = tx;
+        startTy = ty;
+        panMoved = false;
+        img.classList.add('is-gesturing');
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (gestureMode !== 'mouse-pan') return;
+        const dx = e.clientX - panStartX;
+        const dy = e.clientY - panStartY;
+        if (Math.hypot(dx, dy) > 6) {
+          panMoved = true;
+          suppressCloseClickUntil = Date.now() + 300;
+        }
+        const clamped = clampTranslation(startTx + dx, startTy + dy, scale);
+        tx = clamped.x;
+        ty = clamped.y;
+        applyTransform(false);
+      });
+      window.addEventListener('mouseup', () => {
+        if (gestureMode !== 'mouse-pan') return;
+        if (panMoved) suppressCloseClickUntil = Date.now() + 300;
+        settleZoom();
+      });
+
+      dialog._resetViewerZoom = resetZoom;
+      closeBtn.addEventListener('click', () => dialog.close());
+      img.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+      dialog.addEventListener('click', (e) => {
+        if (Date.now() < suppressCloseClickUntil) return;
+        if (e.target === dialog || e.target === shell || e.target === stage || e.target === bar || e.target === hint) {
+          dialog.close();
+        }
+      });
+      dialog.addEventListener('close', () => {
+        resetZoom(false);
+      });
+    }
+    const img = dialog.querySelector('.image-viewer-img');
+    const caption = dialog.querySelector('.image-viewer-caption');
+    if (typeof dialog._resetViewerZoom === 'function') dialog._resetViewerZoom(false);
+    img.src = cleanSrc;
+    img.alt = title || '圖片檢視';
+    caption.textContent = title || '';
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+  }
+  window.openImageViewer = openImageViewer;
+  function resolveViewableImageTarget(target) {
+    if (!(target instanceof Element)) return null;
+    if (target.closest('#globalImageViewer, #posterImagePreviewOverlay, #sharedEditorProfileSettings, .shared-member-avatar')) return null;
+    const avatarBox = target.closest('#avatarPreviewBox');
+    if (avatarBox) {
+      const previewImg = avatarBox.querySelector('#previewImageEl');
+      const previewSrc = previewImg ? (previewImg.currentSrc || previewImg.getAttribute('src') || '') : '';
+      if (previewImg && previewSrc && previewImg.style.display !== 'none' && getComputedStyle(previewImg).display !== 'none') {
+        const itemTitle = $('itemNameInput')?.value?.trim() || '物品相片';
+        return { src: previewSrc, title: itemTitle };
+      }
+      return null;
+    }
+    let img = target.tagName === 'IMG' ? target : null;
+    let container = null;
+    if (img) {
+      if (img.matches('#nlpConfirmImagePreview, #aiScanPreviewImg')) {
+        container = img;
+      } else {
+        container = img.closest('.card-icon-box, #sheetEmoji, .shared-photo-preview, .shared-editor-avatar, .trips-avatar-circle, .trips-cover-circle, .trips-cover-swatch[data-cover-val="custom"]');
+        if (!container) return null;
+      }
+    } else {
+      container = target.closest('.card-icon-box, #sheetEmoji, .shared-photo-preview, .shared-editor-avatar, .trips-avatar-circle, .trips-cover-circle, .trips-cover-swatch[data-cover-val="custom"]');
+      if (!container) return null;
+      img = container.querySelector(':scope > img');
+    }
+    if (!img) return null;
+    const src = img.currentSrc || img.getAttribute('src') || '';
+    if (!src || img.style.display === 'none' || getComputedStyle(img).display === 'none') return null;
+    let title = (img.getAttribute('alt') || '').trim();
+    if (!title || title === '縮圖預覽' || title === '物品相片縮圖' || title === '拍攝影像預覽') {
+      const containerTitle = (container.getAttribute('title') || container.getAttribute('aria-label') || '').replace(/^編輯人：/, '').trim();
+      title = containerTitle
+        || container.closest('.ios-item-card')?.querySelector('.card-item-title')?.textContent?.trim()
+        || (container.closest('#actionSheet') ? $('sheetTitle')?.textContent?.trim() : '')
+        || container.closest('.trips-list-card')?.querySelector('.trips-list-card-title')?.textContent?.trim()
+        || (container.closest('#tripsDetailView') ? $('tripsActiveTitle')?.textContent?.trim() : '')
+        || '';
+    }
+    return { src, title };
+  }
+  document.addEventListener('pointerdown', (event) => {
+    if ($('globalImageViewer')?.open) return;
+    if (event.target instanceof Element && event.target.closest('#avatarPreviewBox') && resolveViewableImageTarget(event.target)) {
+      event.preventDefault();
+    }
+  }, true);
+  document.addEventListener('click', (event) => {
+    if ($('viewsSliderViewport')?.classList.contains('is-swiping')) return;
+    if ($('globalImageViewer')?.open) return;
+    const found = resolveViewableImageTarget(event.target);
+    if (!found) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (document.activeElement?.id === 'itemIconText') document.activeElement.blur();
+    openImageViewer(found.src, found.title);
+  }, true);
+
+  cleanupSharedDeleted();backfillCachedEditors();refresh();if(connection)setTimeout(()=>sync(false),500);setTimeout(checkWidgetLaunchAction,350);scheduleStartupPreload();
+  return {snapshot,backup,previewImport,fillForm,validateForm,decorate,decorateCard,logItemUsage,onItemArchived,openMonthlyDigestModal,openWidgetPreviewModal,syncWidget:syncAndroidWidget,openDailySlip,openSharedGardenDetail,openImageViewer,refresh,sheet,changed,sync,applySnapshot,openSharedItem,prepareSharedEditor,quickShared,sharedSnapshot:()=>structuredClone(sharedData),applySharedSnapshot,sharedCategories,sharedIcon,saveSharedItem,sharedAction,openSharedCategories,openSharedPicker};
 };
