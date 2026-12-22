@@ -496,12 +496,18 @@
   width: 100%;
   background: var(--ios-surface);
   border: 1px solid var(--ios-border);
-  border-radius: var(--radius-card, 26px);
+  border-radius: calc(var(--radius-card, 26px) - 4px * var(--map-dock-progress, 0));
   overflow: hidden;
   box-shadow: 0 calc(6px + 4px * var(--map-dock-progress, 0)) calc(20px + 6px * var(--map-dock-progress, 0)) calc(-6px * var(--map-dock-progress, 0)) rgba(0, 0, 0, calc(0.12 + 0.36 * var(--map-dock-progress, 0)));
   transition: box-shadow 220ms cubic-bezier(.22, 1, .36, 1), border-color 220ms ease;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
+}
+/* 吸頂前預壓縮（僅在尚未移入 portal 時跟隨捲動進度；進入 portal 後由 WAAPI 彈簧接管 transform） */
+.trips-map-sticky-slot > .trips-map-card {
+  transform-origin: center top;
+  will-change: transform;
+  transform: translate3d(0, calc(var(--map-dock-progress, 0) * -2px), 0) scale(calc(1 + var(--map-dock-progress, 0) * 0.008), calc(1 - var(--map-dock-progress, 0) * 0.018));
 }
 .trips-pinned-map-portal.trips-page-root {
   position: fixed;
@@ -580,6 +586,9 @@
   .trips-pinned-map-portal.trips-page-root,
   .trips-pinned-map-portal.trips-page-root::before {
     transition: none !important;
+  }
+  .trips-map-sticky-slot > .trips-map-card {
+    transform: none !important;
   }
 }
 
@@ -668,6 +677,12 @@
   z-index: 1;
   touch-action: none;
 }
+/* 手機橫向時地圖高度減半，避免遮擋下方景點卡片 */
+@media (orientation: landscape) and (max-height: 600px) {
+  .trips-map-canvas {
+    height: 112.5px;
+  }
+}
 .trips-map-canvas .leaflet-tile-pane {
   /* 保留水域淡藍、綠地柔和綠與道路層次，同時微降飽和度避免背景道路與導航路線搶色 */
   filter: saturate(0.84) brightness(1.03) contrast(0.97);
@@ -693,6 +708,12 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .trips-map-fab-stack {
+    bottom: 14px;
+    gap: 6px;
+  }
 }
 .trips-map-fab {
   width: 36px;

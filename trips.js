@@ -5178,7 +5178,7 @@ window.installExpiryTrips = function (app) {
   let lastMapScrollTs = performance.now();
   let mapScrollVel = 0;
   let lastPinHapticTs = 0;
-  const PRE_DOCK_RANGE = 56;
+  const PRE_DOCK_RANGE = 64;
   function getPinnedMapTopOffset() {
     const appContainer = document.querySelector('.ios-app-container');
     const safeTop = appContainer ? (parseFloat(getComputedStyle(appContainer).paddingTop) || 12) : 12;
@@ -5343,10 +5343,12 @@ window.installExpiryTrips = function (app) {
       if (card.parentElement !== pinnedMapPortal) {
         cancelMapPinAnim();
         const cardRect = card.getBoundingClientRect();
+        // 同一幀保留吸頂前預壓縮姿態，再以分段阻尼彈簧承接動能並產生欠阻尼回彈
         const rawDelta = cardRect.top - pinTop; // 負值表示已越過吸頂線的距離
-        // 綜合捲動速度與單幀越線距離計算動能係數 impulse (0 = 慢滑貼合, 1 = 急甩磁吸緩衝)
-        const effectiveSpeed = Math.max(mapScrollVel, Math.max(0, -rawDelta) / 16);
-        const impulse = Math.max(0, Math.min(1, (effectiveSpeed - 0.3) / 1.5));
+        const prevProgress = Math.max(0, Math.min(1, parseFloat(card.style.getPropertyValue('--map-dock-progress')) || 0));
+        const effectiveSpeed = Math.max(mapScrollVel, Math.max(0, -rawDelta) / 14);
+        const impulse = Math.max(0, Math.min(1, (effectiveSpeed - 0.12) / 1.25));
+        const energy = Math.max(0.18, impulse); // 慢滑仍保有柔和承接彈性，急甩放大壓縮與過衝
 
         slot.style.minHeight = `${cardRect.height}px`;
         card.style.width = `${exactWidth}px`;
@@ -5360,34 +5362,68 @@ window.installExpiryTrips = function (app) {
         pinnedMapPortal.appendChild(card);
         lastAppliedPinTop = pinTop;
 
-        // 同一幀立即啟動磁吸緩衝動畫，消除「先硬停在 0px 一幀再跳回」的撞牆感
         if (!prefersReducedMotion() && typeof card.animate === 'function') {
           card.style.transformOrigin = 'center top';
-          const startY = +Math.max(-10, Math.min(0, rawDelta * 0.25)).toFixed(2);
-          const cushionY = +(2.5 + 7.5 * impulse).toFixed(2); // 慢滑 2.5px 微承接，急甩 10px 柔性下沉緩衝
-          const scaleX = +(1 + 0.007 * impulse).toFixed(4);
-          const scaleY = +(1 - 0.016 * impulse).toFixed(4);
-          const reboundY = +(-1.2 * impulse).toFixed(2);
+          // 銜接吸頂前預壓縮的起始縮放，避免搬移瞬間從 1.0 硬切
+          const startScaleX = +(1 + 0.008 * prevProgress).toFixed(4);
+          const startScaleY = +(1 - 0.018 * prevProgress).toFixed(4);
+          const startY = +Math.max(-14, Math.min(-2 * prevProgress, rawDelta * 0.35)).toFixed(2);
+          // 體積守恆 Squash & Stretch：壓縮量與水平微撐開明確可感
+          const cushionY = +(4 + 14 * energy).toFixed(2);       // 慢滑 ~6.5px，急甩 ~18px
+          const squashY = +(1 - (0.024 + 0.046 * energy)).toFixed(4); // 慢滑 ~0.968，急甩 ~0.930
+          const squashX = +(1 + (0.009 + 0.019 * energy)).toFixed(4); // 慢滑 ~1.012，急甩 ~1.028
+          // 欠阻尼過衝回彈（向上微彈並略微拉長）
+          const reboundY = +(-(1.8 + 4.2 * energy)).toFixed(2);       // 慢滑 ~-2.6px，急甩 ~-6px
+          const reboundScaleY = +(1 + (0.006 + 0.016 * energy)).toFixed(4);
+          const reboundScaleX = +(1 - (0.002 + 0.007 * energy)).toFixed(4);
+          // 二次微收斂
+          const settleY = +(0.6 + 1.8 * energy).toFixed(2);
+          const settleScaleY = +(1 - (0.003 + 0.007 * energy)).toFixed(4);
+          const settleScaleX = +(1 + (0.001 + 0.003 * energy)).toFixed(4);
+          // 全局用 linear、每段獨立給 easing，避免強 ease-out 把壓扁峰值壓縮進前 2 幀
           const keyframes = [
-            { transform: `translate3d(0, ${startY}px, 0) scale(1, 1)`, offset: 0 },
-            { transform: `translate3d(0, ${cushionY}px, 0) scale(${scaleX}, ${scaleY})`, offset: 0.34 },
-            { transform: `translate3d(0, ${reboundY}px, 0) scale(${+(1 - 0.002 * impulse).toFixed(4)}, ${+(1 + 0.004 * impulse).toFixed(4)})`, offset: 0.72 },
-            { transform: 'translate3d(0, 0, 0) scale(1, 1)', offset: 1 }
+            {
+              transform: `translate3d(0, ${startY}px, 0) scale(${startScaleX}, ${startScaleY})`,
+              offset: 0,
+              easing: 'cubic-bezier(0.2, 0.85, 0.35, 1)'
+            },
+            {
+              transform: `translate3d(0, ${cushionY}px, 0) scale(${squashX}, ${squashY})`,
+              offset: 0.26,
+              easing: 'cubic-bezier(0.32, 0, 0.28, 1)'
+            },
+            {
+              transform: `translate3d(0, ${reboundY}px, 0) scale(${reboundScaleX}, ${reboundScaleY})`,
+              offset: 0.56,
+              easing: 'cubic-bezier(0.36, 0, 0.32, 1)'
+            },
+            {
+              transform: `translate3d(0, ${settleY}px, 0) scale(${settleScaleX}, ${settleScaleY})`,
+              offset: 0.8,
+              easing: 'cubic-bezier(0.28, 0.65, 0.35, 1)'
+            },
+            {
+              transform: 'translate3d(0, 0, 0) scale(1, 1)',
+              offset: 1
+            }
           ];
           mapPinAnim = card.animate(keyframes, {
-            duration: 320 + Math.round(140 * impulse),
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+            duration: 460 + Math.round(160 * energy),
+            easing: 'linear'
           });
           const curAnim = mapPinAnim;
           curAnim.finished.finally(() => {
             if (mapPinAnim === curAnim) mapPinAnim = null;
             card.style.transformOrigin = '';
+          }).catch(() => {
+            if (mapPinAnim === curAnim) mapPinAnim = null;
+            card.style.transformOrigin = '';
           });
         }
-        // Android（三星 S25 FE 等）快甩吸頂時給予極短 8ms 觸覺回饋；iOS Safari 不支援 vibrate 會安全略過
-        if (impulse >= 0.45 && (nowTs - lastPinHapticTs) > 400 && typeof navigator.vibrate === 'function') {
+        // Android（三星 S25 FE 等）快甩吸頂時給予短促觸覺回饋；iOS Safari 不支援 vibrate 會安全略過
+        if (impulse >= 0.35 && (nowTs - lastPinHapticTs) > 380 && typeof navigator.vibrate === 'function') {
           lastPinHapticTs = nowTs;
-          try { navigator.vibrate(8); } catch {}
+          try { navigator.vibrate(10); } catch {}
         }
         // 下一幀僅淡入頂部遮罩並恢復 pin-top 位移過渡（不觸發同步排版）
         requestAnimationFrame(() => {
