@@ -1571,8 +1571,7 @@ window.installExpiry110 = function (app) {
     const cur=loadBotanicalDev();
     const nextOverride=e.target.value||'';
     saveBotanicalDev({...cur,holidayOverride:nextOverride});
-    const activeHolidayCtx=B?.getActiveHolidayContext?B.getActiveHolidayContext(app.today()):null;
-    syncHolidayAmbient(nextOverride||activeHolidayCtx?.holiday?.id||'');
+    syncHolidayAmbient(nextOverride||getAmbientHolidayId(app.today()),true);
     const label=e.target.options[e.target.selectedIndex]?.textContent||'自動';
     app.toast(`已切換節日背景：${label}`);
   };
@@ -1772,9 +1771,25 @@ window.installExpiry110 = function (app) {
     renderWaterReminderSettings(state);
     if(heading)heading.classList.toggle('has-care-sunlight',!!view.careSunlightActive);
     const devState=loadBotanicalDev();
-    const activeHolidayCtx=B.getActiveHolidayContext?B.getActiveHolidayContext(today):null;
-    syncHolidayAmbient((devState.unlocked&&devState.holidayOverride)||activeHolidayCtx?.holiday?.id||view.holidayId||'');
+    syncHolidayAmbient((devState.unlocked&&devState.holidayOverride)||getAmbientHolidayId(today));
     syncAndroidWidget();
+  }
+  function getAmbientHolidayId(todayStr){
+    if(!B||typeof B.buildYearHolidays!=='function'||typeof B.diffDays!=='function'||!todayStr)return '';
+    const year=Number(String(todayStr).slice(0,4));
+    if(!year)return '';
+    const candidates=[
+      ...B.buildYearHolidays(year-1),
+      ...B.buildYearHolidays(year),
+      ...B.buildYearHolidays(year+1)
+    ];
+    let best=null, bestAbs=Infinity;
+    for(const h of candidates){
+      if(!h?.coreDate)continue;
+      const abs=Math.abs(B.diffDays(h.coreDate,todayStr));
+      if(abs<=3&&abs<bestAbs){best=h;bestAbs=abs;}
+    }
+    return best?best.id:'';
   }
   const HOLIDAY_AMBIENT_ENABLED_KEY='lifespan_holiday_ambient_enabled_v1';
   const HOLIDAY_AMBIENT_COUNTS={
@@ -1801,12 +1816,14 @@ window.installExpiry110 = function (app) {
       try{localStorage.setItem(HOLIDAY_AMBIENT_ENABLED_KEY,enabled?'1':'0');}catch(_){}
       applyState(enabled);
       const dev=loadBotanicalDev();
-      const activeHolidayCtx=B?.getActiveHolidayContext?B.getActiveHolidayContext(app.today()):null;
-      syncHolidayAmbient((dev.unlocked&&dev.holidayOverride)||activeHolidayCtx?.holiday?.id||'');
+      syncHolidayAmbient((dev.unlocked&&dev.holidayOverride)||getAmbientHolidayId(app.today()),enabled);
       app.toast(enabled?'已開啟節日背景特效':'已關閉節日背景特效');
     };
   }
-  const haState={id:'',dark:false,raf:0,lastTs:0,particles:[],sprites:[],w:0,h:0,canvas:null,ctx:null};
+  const HOLIDAY_AMBIENT_HEIGHT=340;
+  const HOLIDAY_AMBIENT_PLAY_MS=20000;
+  const HOLIDAY_AMBIENT_FADE_START_MS=18000;
+  const haState={id:'',dark:false,raf:0,lastTs:0,playStartTs:0,finished:false,particles:[],sprites:[],w:0,h:0,canvas:null,ctx:null};
   function stopHolidayAmbientLoop(){
     if(haState.raf){cancelAnimationFrame(haState.raf);haState.raf=0;}
   }
@@ -2059,7 +2076,7 @@ window.installExpiry110 = function (app) {
   }
   function resizeHolidayCanvas(){
     if(!haState.canvas)return;
-    const w=window.innerWidth||390, h=window.innerHeight||844;
+    const w=window.innerWidth||390, h=HOLIDAY_AMBIENT_HEIGHT;
     if(haState.w===w&&haState.h===h)return;
     haState.w=w;haState.h=h;
     haState.canvas.width=w;
@@ -2069,10 +2086,10 @@ window.installExpiry110 = function (app) {
     const count=HOLIDAY_AMBIENT_COUNTS[id]||12;
     const rising=id==='new_year'||id==='spring_festival'||id==='lantern_festival'||id==='fathers_day'||id==='halloween';
     const drifting=id==='qixi';
-    const w=haState.w||window.innerWidth||390, h=haState.h||window.innerHeight||844;
+    const w=haState.w||window.innerWidth||390, h=HOLIDAY_AMBIENT_HEIGHT;
     const list=[];
     for(let i=0;i<count;i++){
-      const s=0.68+((i*0.17)%0.52);
+      const s=0.78+((i*0.17)%0.5);
       const speed=rising?-(18+((i*7)%20)):(drifting?(8+((i*5)%12)):(id==='qingming'?(56+((i*9)%28)):(18+((i*7)%22))));
       const drift=(i%2===0?1:-1)*(id==='qingming'?-8:(4+((i*3)%8)));
       list.push({
@@ -2093,10 +2110,20 @@ window.installExpiry110 = function (app) {
   function tickHolidayAmbient(ts){
     haState.raf=0;
     if(!haState.id||document.hidden||!haState.ctx)return;
+    if(!haState.playStartTs)haState.playStartTs=ts;
+    const elapsed=ts-haState.playStartTs;
+    if(elapsed>=HOLIDAY_AMBIENT_PLAY_MS){
+      haState.ctx.clearRect(0,0,haState.w,haState.h);
+      haState.finished=true;
+      return;
+    }
     if(ts-haState.lastTs>=33.3){
       const dt=Math.min(0.1,(ts-(haState.lastTs||ts))/1000);
       haState.lastTs=ts;
       const tSec=ts/1000;
+      const fade=elapsed>HOLIDAY_AMBIENT_FADE_START_MS
+        ?Math.max(0,1-(elapsed-HOLIDAY_AMBIENT_FADE_START_MS)/(HOLIDAY_AMBIENT_PLAY_MS-HOLIDAY_AMBIENT_FADE_START_MS))
+        :1;
       const ctx=haState.ctx, w=haState.w, h=haState.h;
       ctx.clearRect(0,0,w,h);
       for(let i=0;i<haState.particles.length;i++){
@@ -2107,11 +2134,12 @@ window.installExpiry110 = function (app) {
         else if(p.vy>0&&p.y>h+28){p.y=-18;p.x=Math.random()*w;}
         if(p.x<-24)p.x=w+18;
         else if(p.x>w+24)p.x=-18;
+        const edgeFade=p.y>h-44?Math.max(0,(h-p.y)/44):1;
         const sp=haState.sprites[p.sprite];
         if(sp){
-          const sz=20*p.s;
+          const sz=34*p.s;
           const swayX=p.swayAmp?Math.sin(tSec*p.swayFreq+p.phase)*p.swayAmp:0;
-          ctx.globalAlpha=p.alpha;
+          ctx.globalAlpha=p.alpha*fade*edgeFade;
           ctx.drawImage(sp,p.x+swayX-sz/2,p.y-sz/2,sz,sz);
         }
       }
@@ -2119,17 +2147,21 @@ window.installExpiry110 = function (app) {
     }
     haState.raf=requestAnimationFrame(tickHolidayAmbient);
   }
-  function startHolidayAmbientLoop(){
-    if(haState.raf||!haState.id||document.hidden)return;
+  function startHolidayAmbientLoop(replay=false){
+    if(replay){haState.playStartTs=0;haState.finished=false;}
+    if(haState.raf||haState.finished||!haState.id||document.hidden)return;
     if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     haState.lastTs=0;
     haState.raf=requestAnimationFrame(tickHolidayAmbient);
   }
   function syncHolidayAmbientPause(){
     if(document.hidden)stopHolidayAmbientLoop();
-    else startHolidayAmbientLoop();
+    else startHolidayAmbientLoop(false);
   }
-  document.addEventListener('visibilitychange',syncHolidayAmbientPause);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)stopHolidayAmbientLoop();
+    else startHolidayAmbientLoop(true);
+  });
   window.addEventListener('resize',()=>{if(haState.id)resizeHolidayCanvas();},{passive:true});
   if(typeof MutationObserver==='function'){
     new MutationObserver(()=>{
@@ -2139,14 +2171,361 @@ window.installExpiry110 = function (app) {
       }
     }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   }
-  function syncHolidayAmbient(holidayId){
+  const _haDecorCache={};
+  function _haPineBranch(x1,y1,cx,cy,x2,y2,n=22,len=16){
+    const out=[];
+    for(let i=0;i<=n;i++){
+      const t=i/n, mt=1-t;
+      const x=mt*mt*x1+2*mt*t*cx+t*t*x2;
+      const y=mt*mt*y1+2*mt*t*cy+t*t*y2;
+      const dx=2*mt*(cx-x1)+2*t*(x2-cx);
+      const dy=2*mt*(cy-y1)+2*t*(y2-cy);
+      const a=Math.atan2(dy,dx);
+      const l=len*(0.55+0.45*Math.sin(t*Math.PI));
+      const c1=i%3===0?'#1b4a32':(i%3===1?'#2a6847':'#418c62');
+      for(const s of [-1,1]){
+        const na=a+s*(0.58+((i*7)%10)*0.03);
+        const nx=x+Math.cos(na)*l, ny=y+Math.sin(na)*l;
+        out.push(`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="${c1}" stroke-width="${(1.8+0.6*(1-t)).toFixed(1)}" stroke-linecap="round"/>`);
+      }
+    }
+    out.push(`<path d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="#4d3626" stroke-width="2.6" stroke-linecap="round"/>`);
+    return out.join('');
+  }
+  function _haHollyLeaf(x,y,ang,sc=1){
+    return `<g transform="translate(${x} ${y}) rotate(${ang}) scale(${sc})">
+      <path d="M0 0 C6 -8 10 -6 14 -12 C14 -5 20 -6 24 -2 C19 2 20 8 26 10 C18 11 16 16 12 20 C8 15 4 14 0 12 C4 8 2 4 0 0 Z" fill="url(#xmHolly)"/>
+      <path d="M1 2 Q11 6 22 9" fill="none" stroke="#80be93" stroke-width="0.9" opacity=".65"/>
+    </g>`;
+  }
+  function _haBerryCluster(x,y){
+    return `<g><circle cx="${x}" cy="${y}" r="4.6" fill="url(#xmBerry)"/><circle cx="${x+5.8}" cy="${y+3.2}" r="4.1" fill="url(#xmBerry)"/><circle cx="${x-1.2}" cy="${y+6.2}" r="3.9" fill="url(#xmBerry)"/></g>`;
+  }
+  function _haBauble(x,y,r,topY,grad,accent='#f5d98a'){
+    return `<g><line x1="${x}" y1="${topY}" x2="${x}" y2="${y-r-2}" stroke="#c99f3c" stroke-width="1" opacity=".82"/>
+      <rect x="${x-3.4}" y="${y-r-4.2}" width="6.8" height="4.4" rx="1.2" fill="#d9ad42"/>
+      <path d="M${x-2.4} ${y-r-4.2} A2.4 2.4 0 0 1 ${x+2.4} ${y-r-4.2}" fill="none" stroke="#b58924" stroke-width="1.1"/>
+      <circle cx="${x}" cy="${y}" r="${r}" fill="url(#${grad})"/>
+      <path d="M${(x-r*0.78).toFixed(1)} ${(y+r*0.18).toFixed(1)} Q${x} ${(y+r*0.58).toFixed(1)} ${(x+r*0.78).toFixed(1)} ${(y+r*0.18).toFixed(1)}" fill="none" stroke="${accent}" stroke-width="1" opacity=".48"/>
+      <ellipse cx="${(x-r*0.32).toFixed(1)}" cy="${(y-r*0.32).toFixed(1)}" rx="${(r*0.26).toFixed(1)}" ry="${(r*0.15).toFixed(1)}" fill="#fff" opacity=".62" transform="rotate(-28 ${(x-r*0.32).toFixed(1)} ${(y-r*0.32).toFixed(1)})"/>
+    </g>`;
+  }
+  function _haFirework(cx,cy,r,rays,col,tip){
+    const out=[`<circle cx="${cx}" cy="${cy}" r="${r*1.15}" fill="url(#nyGlow)"/>`];
+    for(let i=0;i<rays;i++){
+      const a=(i*Math.PI*2)/rays;
+      const len=r*(i%2===0?1:0.68);
+      const ex=cx+Math.cos(a)*len, ey=cy+Math.sin(a)*len+len*0.12;
+      const mx=cx+Math.cos(a)*len*0.55, my=cy+Math.sin(a)*len*0.55;
+      out.push(`<path d="M${cx} ${cy} Q${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${i%2===0?'1.4':'0.9'}" stroke-linecap="round" opacity="${i%2===0?'0.72':'0.48'}"/>`);
+      out.push(`<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="${i%2===0?'2':'1.3'}" fill="${tip}" opacity=".88"/>`);
+    }
+    out.push(`<circle cx="${cx}" cy="${cy}" r="3.6" fill="#fff7d4" opacity=".9"/>`);
+    return out.join('');
+  }
+  function _haPlumBlossom(x,y,r,rot=0){
+    const p=[];
+    for(let i=0;i<5;i++){
+      const a=rot+i*72;
+      p.push(`<ellipse cx="0" cy="${(-r*0.62).toFixed(1)}" rx="${(r*0.44).toFixed(1)}" ry="${(r*0.52).toFixed(1)}" fill="url(#sfPetal)" transform="rotate(${a})"/>`);
+    }
+    for(let i=0;i<5;i++){
+      const a=(rot+i*72+36)*Math.PI/180;
+      p.push(`<line x1="0" y1="0" x2="${(Math.cos(a)*r*0.46).toFixed(1)}" y2="${(Math.sin(a)*r*0.46).toFixed(1)}" stroke="#ffe28a" stroke-width="0.7"/>`);
+      p.push(`<circle cx="${(Math.cos(a)*r*0.48).toFixed(1)}" cy="${(Math.sin(a)*r*0.48).toFixed(1)}" r="0.9" fill="#ffe89c"/>`);
+    }
+    return `<g transform="translate(${x} ${y})">${p.join('')}<circle r="${(r*0.2).toFixed(1)}" fill="#c8372d"/></g>`;
+  }
+  function _haRose(x,y,r,outer,mid,inner){
+    const out=[];
+    for(let i=0;i<6;i++)out.push(`<ellipse cx="0" cy="${(-r*0.52).toFixed(1)}" rx="${(r*0.52).toFixed(1)}" ry="${(r*0.46).toFixed(1)}" fill="${outer}" transform="rotate(${i*60})" opacity=".86"/>`);
+    for(let i=0;i<5;i++)out.push(`<ellipse cx="0" cy="${(-r*0.32).toFixed(1)}" rx="${(r*0.38).toFixed(1)}" ry="${(r*0.34).toFixed(1)}" fill="${mid}" transform="rotate(${i*72+24})" opacity=".9"/>`);
+    out.push(`<circle r="${(r*0.26).toFixed(1)}" fill="${inner}"/><path d="M-${(r*0.14).toFixed(1)} 0 A${(r*0.14).toFixed(1)} ${(r*0.14).toFixed(1)} 0 1 1 ${(r*0.12).toFixed(1)} ${(r*0.06).toFixed(1)}" fill="none" stroke="#fff4f7" stroke-width="1" opacity=".7"/>`);
+    return `<g transform="translate(${x} ${y})">${out.join('')}</g>`;
+  }
+  function _haBambooLeaf(x,y,ang,len=44,w=7.5){
+    return `<g transform="translate(${x} ${y}) rotate(${ang})">
+      <path d="M0 0 Q${(len*0.45).toFixed(1)} ${(-w).toFixed(1)} ${len} 0 Q${(len*0.45).toFixed(1)} ${(w*0.85).toFixed(1)} 0 0 Z" fill="url(#dbLeaf)"/>
+      <path d="M2 0 Q${(len*0.48).toFixed(1)} -0.8 ${(len-2).toFixed(1)} 0" fill="none" stroke="#b9e3b8" stroke-width="0.7" opacity=".55"/>
+    </g>`;
+  }
+  function _haWeb(cx,cy,r,startDeg,endDeg,spokes=6,rings=5){
+    const out=[];
+    const pts=[];
+    for(let i=0;i<spokes;i++){
+      const a=(startDeg+(endDeg-startDeg)*(i/(spokes-1)))*Math.PI/180;
+      const ex=cx+Math.cos(a)*r, ey=cy+Math.sin(a)*r;
+      pts.push(a);
+      out.push(`<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#8f6bb8" stroke-width="0.9" opacity=".52"/>`);
+    }
+    for(let k=1;k<=rings;k++){
+      const rr=r*(k/rings);
+      let d='';
+      for(let i=0;i<pts.length;i++){
+        const a=pts[i], x=cx+Math.cos(a)*rr, y=cy+Math.sin(a)*rr;
+        if(i===0)d+=`M${x.toFixed(1)} ${y.toFixed(1)}`;
+        else{
+          const pa=pts[i-1], ma=(pa+a)/2, mr=rr*0.86;
+          d+=` Q${(cx+Math.cos(ma)*mr).toFixed(1)} ${(cy+Math.sin(ma)*mr).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+        }
+      }
+      out.push(`<path d="${d}" fill="none" stroke="#9b78c2" stroke-width="0.8" opacity=".46"/>`);
+    }
+    return out.join('');
+  }
+  function buildHolidayDecorSvg(id){
+    if(_haDecorCache[id])return _haDecorCache[id];
+    let svg='';
+    switch(id){
+      case 'christmas':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="xmHolly" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b5235"/><stop offset="1" stop-color="#489166"/></linearGradient>
+            <radialGradient id="xmBerry" cx="35%" cy="30%"><stop offset="0" stop-color="#ff9ca3"/><stop offset="0.4" stop-color="#d62d38"/><stop offset="1" stop-color="#7a121a"/></radialGradient>
+            <radialGradient id="xmGold" cx="34%" cy="28%"><stop offset="0" stop-color="#fff8d4"/><stop offset="0.48" stop-color="#e5b342"/><stop offset="1" stop-color="#8c6212"/></radialGradient>
+            <radialGradient id="xmRed" cx="34%" cy="28%"><stop offset="0" stop-color="#ffd1d5"/><stop offset="0.45" stop-color="#d63541"/><stop offset="1" stop-color="#78131b"/></radialGradient>
+            <radialGradient id="xmPineBall" cx="34%" cy="28%"><stop offset="0" stop-color="#b7e8c9"/><stop offset="0.5" stop-color="#357d55"/><stop offset="1" stop-color="#163d28"/></radialGradient>
+          </defs>
+          <g opacity=".68">
+            ${_haPineBranch(-10,12,96,54,202,16,24,17)}
+            ${_haPineBranch(410,12,304,54,198,16,24,17)}
+            ${_haPineBranch(-6,36,42,78,86,108,16,15)}
+            ${_haPineBranch(406,36,358,78,314,108,16,15)}
+          </g>
+          <path d="M-8 14 Q96 58 200 22 Q304 58 408 14" fill="none" stroke="#c99e3a" stroke-width="1.5" opacity=".7"/>
+          <path d="M-8 19 Q96 63 200 27 Q304 63 408 19" fill="none" stroke="#d9424b" stroke-width="1.2" opacity=".48"/>
+          <g opacity=".82">
+            ${_haHollyLeaf(42,40,-18,1.05)}${_haHollyLeaf(56,42,52,0.9)}${_haBerryCluster(48,40)}
+            ${_haHollyLeaf(358,40,198,1.05)}${_haHollyLeaf(344,42,128,0.9)}${_haBerryCluster(352,40)}
+            ${_haHollyLeaf(186,18,-25,0.8)}${_haHollyLeaf(214,18,155,0.8)}${_haBerryCluster(199,18)}
+          </g>
+          ${_haBauble(34,90,9,32,'xmGold','#fff2be')}
+          ${_haBauble(74,70,11.5,24,'xmRed','#ffd5d8')}
+          ${_haBauble(114,56,7.5,22,'xmPineBall','#d4f5df')}
+          ${_haBauble(286,58,8,22,'xmGold','#fff2be')}
+          ${_haBauble(326,74,12,24,'xmRed','#ffd5d8')}
+          ${_haBauble(366,92,9,34,'xmPineBall','#d4f5df')}
+          <g fill="#ffffff" opacity=".82">
+            <path d="M150 38 L152 45 L159 47 L152 49 L150 56 L148 49 L141 47 L148 45 Z"/>
+            <path d="M248 34 L250 42 L258 44 L250 46 L248 54 L246 46 L238 44 L246 42 Z"/>
+          </g>
+        </svg>`;
+        break;
+      case 'new_year':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="nyGlow" cx="50%" cy="50%"><stop offset="0" stop-color="#fff9db" stop-opacity=".75"/><stop offset="0.5" stop-color="#f2be42" stop-opacity=".28"/><stop offset="1" stop-color="#f2be42" stop-opacity="0"/></radialGradient>
+          </defs>
+          ${_haFirework(66,58,50,18,'#e5b33e','#fff4c2')}
+          ${_haFirework(330,66,58,20,'#e8b842','#fff7d6')}
+          ${_haFirework(202,38,34,14,'#f0c456','#fff8dc')}
+          <path d="M-8 16 Q102 58 200 18 Q298 58 408 16" fill="none" stroke="#e5b138" stroke-width="1.4" opacity=".55"/>
+          <path d="M-8 24 Q102 66 200 26 Q298 66 408 24" fill="none" stroke="#f5d273" stroke-width="1" stroke-dasharray="4 5" opacity=".62"/>
+          <g fill="#f2c44d" opacity=".78">
+            <rect x="128" y="34" width="5" height="2.4" transform="rotate(28 128 34)"/>
+            <rect x="268" y="38" width="5.5" height="2.4" transform="rotate(-32 268 38)"/>
+            <rect x="174" y="64" width="4.5" height="2.2" transform="rotate(52 174 64)"/>
+            <rect x="228" y="62" width="4.8" height="2.2" transform="rotate(-48 228 62)"/>
+            <rect x="94" y="92" width="4.5" height="2" transform="rotate(18 94 92)"/>
+            <rect x="298" y="98" width="4.8" height="2" transform="rotate(-22 298 98)"/>
+          </g>
+        </svg>`;
+        break;
+      case 'spring_festival':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="sfLan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a81d18"/><stop offset="0.3" stop-color="#e33e32"/><stop offset="0.55" stop-color="#f26b55"/><stop offset="0.82" stop-color="#d43026"/><stop offset="1" stop-color="#9e1915"/></linearGradient>
+            <radialGradient id="sfPetal" cx="40%" cy="35%"><stop offset="0" stop-color="#ffd5d2"/><stop offset="0.6" stop-color="#e86258"/><stop offset="1" stop-color="#b82e26"/></radialGradient>
+          </defs>
+          <path d="M0 10 Q100 32 200 12 Q300 32 400 10" fill="none" stroke="#d9a13a" stroke-width="1.6" opacity=".62"/>
+          <path d="M-8 38 Q56 18 118 46 M408 38 Q344 18 282 46" fill="none" stroke="#4f372d" stroke-width="2.6" stroke-linecap="round" opacity=".55"/>
+          <path d="M120 22 Q138 6 158 20 Q176 8 190 24 Q170 32 152 28 Q134 36 120 22 Z" fill="#f0c259" opacity=".32"/>
+          <path d="M214 24 Q232 8 252 22 Q270 10 284 26 Q264 34 246 30 Q228 38 214 24 Z" fill="#f0c259" opacity=".32"/>
+          <g opacity=".85">
+            <line x1="42" y1="0" x2="42" y2="26" stroke="#d9a13a" stroke-width="1.5"/>
+            <rect x="24" y="26" width="36" height="40" rx="17" fill="url(#sfLan)"/>
+            <path d="M33 27 Q29 46 33 65 M42 26 L42 66 M51 27 Q55 46 51 65" fill="none" stroke="#f5cb62" stroke-width="1" opacity=".72"/>
+            <rect x="31" y="23" width="22" height="5" rx="1.5" fill="#e0aa36"/><rect x="31" y="64" width="22" height="5" rx="1.5" fill="#e0aa36"/>
+            <path d="M42 69 L37 76 L42 83 L47 76 Z" fill="#d9a13a"/><path d="M38 83 L36 108 M42 83 L42 114 M46 83 L48 108" stroke="#d9a13a" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="358" y1="0" x2="358" y2="26" stroke="#d9a13a" stroke-width="1.5"/>
+            <rect x="340" y="26" width="36" height="40" rx="17" fill="url(#sfLan)"/>
+            <path d="M349 27 Q345 46 349 65 M358 26 L358 66 M367 27 Q371 46 367 65" fill="none" stroke="#f5cb62" stroke-width="1" opacity=".72"/>
+            <rect x="347" y="23" width="22" height="5" rx="1.5" fill="#e0aa36"/><rect x="347" y="64" width="22" height="5" rx="1.5" fill="#e0aa36"/>
+            <path d="M358 69 L353 76 L358 83 L363 76 Z" fill="#d9a13a"/><path d="M354 83 L352 108 M358 83 L358 114 M362 83 L364 108" stroke="#d9a13a" stroke-width="1.5" stroke-linecap="round"/>
+          </g>
+          <g opacity=".8">
+            ${_haPlumBlossom(74,34,10,12)}${_haPlumBlossom(98,42,7.5,35)}${_haPlumBlossom(18,48,7,22)}
+            ${_haPlumBlossom(324,34,10,18)}${_haPlumBlossom(300,42,7.5,42)}${_haPlumBlossom(382,48,7,8)}
+          </g>
+        </svg>`;
+        break;
+      case 'lantern_festival':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="lfGlow" cx="50%" cy="62%"><stop offset="0" stop-color="#fff8cc"/><stop offset="0.45" stop-color="#f79f40" stop-opacity=".85"/><stop offset="1" stop-color="#d95c1e" stop-opacity="0"/></radialGradient>
+            <linearGradient id="lfPaper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e36d2d"/><stop offset="0.55" stop-color="#f7a448"/><stop offset="1" stop-color="#ffe9a6"/></linearGradient>
+          </defs>
+          <path d="M0 14 Q200 44 400 14" fill="none" stroke="#d99a42" stroke-width="1.2" opacity=".52"/>
+          ${[[38,40,1.15],[82,66,0.85],[126,38,0.72],[200,44,0.68],[274,36,0.74],[318,68,0.9],[364,42,1.2]].map(([x,y,s])=>`
+            <g transform="translate(${x} ${y}) scale(${s})">
+              <line x1="0" y1="${-y/s}" x2="0" y2="-15" stroke="#c98e3a" stroke-width="1.1" opacity=".68"/>
+              <circle r="24" fill="url(#lfGlow)" opacity=".6"/>
+              <path d="M-11 -13 Q0 -17 11 -13 Q15 -2 8 11 L-8 11 Q-15 -2 -11 -13 Z" fill="url(#lfPaper)"/>
+              <path d="M-5 -14 Q-7 -1 -4 11 M5 -14 Q7 -1 4 11" fill="none" stroke="#c45f26" stroke-width="0.7" opacity=".42"/>
+              <ellipse cx="0" cy="4" rx="5.5" ry="6.5" fill="#fff3bd" opacity=".82"/>
+              <rect x="-7" y="11" width="14" height="2.8" rx="1" fill="#8f4318" opacity=".8"/>
+            </g>`).join('')}
+        </svg>`;
+        break;
+      case 'valentine':
+      case 'mothers_day':{
+        const isV=id==='valentine';
+        const cOut=isV?'#d95f86':'#e67aa0', cMid=isV?'#f08cab':'#f4a4c0', cIn=isV?'#ffd1e0':'#ffdfea';
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <path d="M-8 22 Q54 6 108 42 Q144 66 176 34 M408 22 Q346 6 292 42 Q256 66 224 34" fill="none" stroke="#5b8a6b" stroke-width="2.2" stroke-linecap="round" opacity=".52"/>
+          <path d="M12 0 Q42 46 22 98 M388 0 Q358 46 378 98" fill="none" stroke="#6c9979" stroke-width="1.4" opacity=".45"/>
+          <g fill="#6ea07d" opacity=".58">
+            <path d="M22 28 Q12 16 20 8 Q32 16 22 28 Z"/><path d="M62 28 Q74 14 84 22 Q76 34 62 28 Z"/><path d="M98 44 Q112 32 122 42 Q112 52 98 44 Z"/>
+            <path d="M378 28 Q388 16 380 8 Q368 16 378 28 Z"/><path d="M338 28 Q326 14 316 22 Q324 34 338 28 Z"/><path d="M302 44 Q288 32 278 42 Q288 52 302 44 Z"/>
+          </g>
+          ${_haRose(42,36,15,cOut,cMid,cIn)}${_haRose(76,52,10.5,cOut,cMid,cIn)}${_haRose(20,62,9,cOut,cMid,cIn)}
+          ${_haRose(358,36,15,cOut,cMid,cIn)}${_haRose(324,52,10.5,cOut,cMid,cIn)}${_haRose(380,62,9,cOut,cMid,cIn)}
+          ${isV?`<path d="M196 34 C186 24 186 12 194 12 C198 12 200 16 200 17 C200 16 202 12 206 12 C214 12 214 24 200 34 Z" fill="#eb7fa2" opacity=".62"/>`:''}
+        </svg>`;
+        break;
+      }
+      case 'qingming':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <path d="M0 98 Q68 58 148 82 Q232 46 318 76 Q364 62 400 74 L400 0 L0 0 Z" fill="#9bc2b3" opacity=".14"/>
+          ${[12,34,58,84,316,342,366,388].map((bx,idx)=>{
+            const sway=idx<4?-14:14, len=76+((idx*17)%56);
+            const leaves=[];
+            for(let k=1;k<=6;k++){
+              const t=k/7, lx=bx+sway*t*t, ly=len*t;
+              const col=k%2===0?'#66a388':'#80bca0';
+              leaves.push(`<path d="M${lx.toFixed(1)} ${ly.toFixed(1)} Q${(lx+(k%2?8:-8)).toFixed(1)} ${(ly+6).toFixed(1)} ${(lx+(k%2?5:-5)).toFixed(1)} ${(ly+15).toFixed(1)} Q${(lx+(k%2?-2:2)).toFixed(1)} ${(ly+7).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)} Z" fill="${col}" opacity=".62"/>`);
+            }
+            return `<path d="M${bx} 0 Q${bx-sway*0.4} ${len*0.45} ${bx+sway} ${len}" fill="none" stroke="#538f76" stroke-width="${idx%3===0?'1.8':'1.2'}" stroke-linecap="round" opacity=".55"/>${leaves.join('')}`;
+          }).join('')}
+        </svg>`;
+        break;
+      case 'dragon_boat':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="dbLeaf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2e6f46"/><stop offset="0.6" stop-color="#58a36f"/><stop offset="1" stop-color="#9ad49f"/></linearGradient>
+          </defs>
+          <path d="M-8 0 Q24 46 68 88 M408 0 Q376 46 332 88" fill="none" stroke="#3c734e" stroke-width="3" opacity=".48"/>
+          <g opacity=".72">
+            ${_haBambooLeaf(8,10,12,68,9.5)}${_haBambooLeaf(24,24,38,62,8.5)}${_haBambooLeaf(34,42,64,52,7.5)}${_haBambooLeaf(12,38,78,48,7)}${_haBambooLeaf(52,58,28,46,6.8)}
+            ${_haBambooLeaf(392,10,168,68,9.5)}${_haBambooLeaf(376,24,142,62,8.5)}${_haBambooLeaf(366,42,116,52,7.5)}${_haBambooLeaf(388,38,102,48,7)}${_haBambooLeaf(348,58,152,46,6.8)}
+          </g>
+          <path d="M112 24 Q156 12 200 24 Q244 12 288 24" fill="none" stroke="#76b88d" stroke-width="1.4" opacity=".42"/>
+          <path d="M138 34 Q169 26 200 34 Q231 26 262 34" fill="none" stroke="#90cfa0" stroke-width="1" opacity=".36"/>
+        </svg>`;
+        break;
+      case 'fathers_day':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <g stroke="#5086c2" stroke-linecap="round" opacity=".46">
+            <line x1="0" y1="18" x2="128" y2="18" stroke-width="1.5"/><line x1="0" y1="30" x2="92" y2="30" stroke-width="1.1"/><line x1="0" y1="42" x2="56" y2="42" stroke-width="0.9"/>
+            <line x1="272" y1="18" x2="400" y2="18" stroke-width="1.5"/><line x1="308" y1="30" x2="400" y2="30" stroke-width="1.1"/><line x1="344" y1="42" x2="400" y2="42" stroke-width="0.9"/>
+          </g>
+          <g transform="translate(56 42)" fill="none" stroke="#6aa0d9" opacity=".62">
+            <circle r="14" stroke-width="1"/><circle r="9" stroke-width="0.7" stroke-dasharray="2 2"/>
+            <path d="M0 -18 L3 -3 L18 0 L3 3 L0 18 L-3 3 L-18 0 L-3 -3 Z" fill="#82b4eb" stroke="none" opacity=".72"/>
+          </g>
+          <g transform="translate(344 42)" fill="none" stroke="#c9a864" opacity=".62">
+            <circle r="14" stroke-width="1"/><circle r="9" stroke-width="0.7" stroke-dasharray="2 2"/>
+            <path d="M0 -18 L3 -3 L18 0 L3 3 L0 18 L-3 3 L-18 0 L-3 -3 Z" fill="#e2c27a" stroke="none" opacity=".72"/>
+          </g>
+        </svg>`;
+        break;
+      case 'qixi':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="qxBand" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9e82f0" stop-opacity="0"/><stop offset="0.35" stop-color="#9e82f0" stop-opacity=".22"/><stop offset="0.65" stop-color="#7eb8fc" stop-opacity=".22"/><stop offset="1" stop-color="#f2a2d8" stop-opacity="0"/></linearGradient>
+          </defs>
+          <path d="M-10 88 Q120 12 220 46 Q320 80 410 10 L410 42 Q320 108 220 74 Q120 40 -10 116 Z" fill="url(#qxBand)"/>
+          <path d="M22 42 L66 18 L112 46 L154 22 L188 42 M234 26 L278 48 L322 18 L358 38 L382 22" fill="none" stroke="#a68ef0" stroke-width="1.1" stroke-dasharray="3 4" opacity=".58"/>
+          <g fill="#dfd2ff" opacity=".88">
+            <circle cx="22" cy="42" r="3"/><circle cx="66" cy="18" r="2.4"/><circle cx="112" cy="46" r="3.4"/><circle cx="154" cy="22" r="2.2"/><circle cx="188" cy="42" r="2.6"/>
+            <circle cx="234" cy="26" r="2.4"/><circle cx="278" cy="48" r="3.2"/><circle cx="322" cy="18" r="3"/><circle cx="358" cy="38" r="2.6"/><circle cx="382" cy="22" r="2.2"/>
+          </g>
+          <g fill="#6d56a8" opacity=".52">
+            <path d="M168 38 Q174 30 184 34 Q178 40 172 40 Q168 42 164 46 Q165 40 160 36 Q166 36 168 38 Z"/>
+            <path d="M222 40 Q216 32 206 36 Q212 42 218 42 Q222 44 226 48 Q225 42 230 38 Q224 38 222 40 Z"/>
+          </g>
+          <g fill="#fff7ff" opacity=".9">
+            <path d="M112 34 L114.2 43.8 L124 46 L114.2 48.2 L112 58 L109.8 48.2 L100 46 L109.8 43.8 Z"/>
+            <path d="M322 8 L323.8 16.2 L332 18 L323.8 19.8 L322 28 L320.2 19.8 L312 18 L320.2 16.2 Z"/>
+          </g>
+        </svg>`;
+        break;
+      case 'mid_autumn':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="maMoon" cx="38%" cy="32%"><stop offset="0" stop-color="#fffdf0"/><stop offset="0.62" stop-color="#fce28d"/><stop offset="1" stop-color="#e3ad38"/></radialGradient>
+            <linearGradient id="maLeaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58704a"/><stop offset="1" stop-color="#879e6a"/></linearGradient>
+          </defs>
+          <circle cx="328" cy="54" r="54" fill="#f7d26a" opacity=".14"/>
+          <circle cx="328" cy="54" r="40" fill="#f7d26a" opacity=".22"/>
+          <circle cx="328" cy="54" r="30" fill="url(#maMoon)" opacity=".88"/>
+          <g fill="#dfab3c" opacity=".2"><circle cx="318" cy="46" r="6"/><circle cx="338" cy="60" r="8"/><circle cx="322" cy="66" r="4"/></g>
+          <path d="M256 70 Q278 56 304 68 Q326 60 352 74 Q326 84 298 76 Q274 84 256 70 Z" fill="#fff7e0" opacity=".76"/>
+          <path d="M312 34 Q332 22 354 32 Q370 24 388 38 Q364 46 342 40 Q324 46 312 34 Z" fill="#fff7e0" opacity=".48"/>
+          <path d="M12 36 Q42 20 76 34 Q98 26 122 40 Q94 50 66 42 Q38 48 12 36 Z" fill="#faeab8" opacity=".52"/>
+          <path d="M-8 32 Q42 48 92 22 Q112 12 132 18" fill="none" stroke="#61503b" stroke-width="3" stroke-linecap="round" opacity=".68"/>
+          <g fill="url(#maLeaf)" opacity=".72">
+            <ellipse cx="28" cy="42" rx="9" ry="4" transform="rotate(-24 28 42)"/>
+            <ellipse cx="56" cy="30" rx="8.5" ry="3.8" transform="rotate(28 56 30)"/>
+            <ellipse cx="88" cy="28" rx="9" ry="3.8" transform="rotate(-18 88 28)"/>
+          </g>
+          <g fill="#f5c038" opacity=".88">
+            <circle cx="40" cy="38" r="3"/><circle cx="46" cy="35" r="2.8"/><circle cx="43" cy="42" r="2.6"/><circle cx="36" cy="43" r="2.4"/>
+            <circle cx="72" cy="24" r="3"/><circle cx="78" cy="28" r="2.6"/><circle cx="68" cy="30" r="2.5"/><circle cx="74" cy="33" r="2.4"/>
+            <circle cx="106" cy="18" r="2.6"/><circle cx="112" cy="22" r="2.4"/><circle cx="102" cy="24" r="2.2"/>
+          </g>
+        </svg>`;
+        break;
+      case 'halloween':
+        svg=`<svg class="ha-decor" viewBox="0 0 400 220" preserveAspectRatio="xMidYMin meet" aria-hidden="true">
+          <defs>
+            <radialGradient id="hwPump" cx="38%" cy="32%"><stop offset="0" stop-color="#ffc27a"/><stop offset="0.55" stop-color="#f07e28"/><stop offset="1" stop-color="#a8420c"/></radialGradient>
+          </defs>
+          ${_haWeb(0,0,118,6,84,6,5)}
+          ${_haWeb(400,0,98,96,174,5,4)}
+          <line x1="72" y1="36" x2="72" y2="82" stroke="#7c56a8" stroke-width="1" opacity=".62"/>
+          <g fill="#4c2d70" opacity=".82">
+            <circle cx="72" cy="86" r="4.4"/><circle cx="72" cy="80.5" r="2.6"/>
+            <path d="M68 83 L63 79 M68 86 L62 86 M68 89 L64 93 M76 83 L81 79 M76 86 L82 86 M76 89 L80 93" stroke="#4c2d70" stroke-width="1" fill="none"/>
+          </g>
+          <g fill="#6b4299" opacity=".66">
+            <path d="M306 42 Q314 30 332 36 Q323 46 316 46 Q310 44 306 52 Q302 44 296 46 Q289 46 280 36 Q298 30 306 42 Z"/>
+            <path d="M348 66 Q354 57 368 62 Q361 69 355 69 Q351 67 348 73 Q345 67 341 69 Q335 69 328 62 Q342 57 348 66 Z"/>
+            <path d="M128 32 Q133 26 144 29 Q138 35 134 35 Q130 33 128 38 Q126 33 122 35 Q118 35 112 29 Q123 26 128 32 Z"/>
+          </g>
+          <g transform="translate(40 58)" opacity=".84">
+            <ellipse cx="-6" cy="0" rx="6" ry="8" fill="url(#hwPump)"/>
+            <ellipse cx="6" cy="0" rx="6" ry="8" fill="url(#hwPump)"/>
+            <ellipse cx="0" cy="0" rx="6.5" ry="9" fill="url(#hwPump)"/>
+            <path d="M0 -8 Q2 -14 6 -15" fill="none" stroke="#537d3d" stroke-width="2" stroke-linecap="round"/>
+          </g>
+        </svg>`;
+        break;
+      default:
+        svg='';
+    }
+    _haDecorCache[id]=svg;
+    return svg;
+  }
+  function syncHolidayAmbient(holidayId,forceReplay=false){
     const id=isHolidayAmbientEnabled()&&HOLIDAY_AMBIENT_COUNTS[holidayId]?holidayId:'';
     document.body.classList.toggle('has-holiday-ambient',!!id);
     let layer=$('holidayAmbientLayer');
     if(!id){
       stopHolidayAmbientLoop();
       haState.id='';
-      if(layer){layer.dataset.holiday='';layer.innerHTML='';}
+      haState.finished=false;
+      if(layer)layer.remove();
       haState.canvas=null;haState.ctx=null;
       return;
     }
@@ -2158,21 +2537,28 @@ window.installExpiry110 = function (app) {
       document.body.prepend(layer);
     }
     if(!haState.canvas||!haState.canvas.isConnected){
-      layer.innerHTML='<canvas class="holiday-ambient-canvas"></canvas>';
+      layer.innerHTML='<div class="ha-decor-wrap"></div><canvas class="holiday-ambient-canvas"></canvas>';
       haState.canvas=layer.querySelector('canvas');
       haState.ctx=haState.canvas?haState.canvas.getContext('2d',{alpha:true}):null;
       haState.w=0;haState.h=0;
     }
+    const decorWrap=layer.querySelector('.ha-decor-wrap');
+    if(decorWrap&&decorWrap.dataset.decor!==id){
+      decorWrap.dataset.decor=id;
+      decorWrap.innerHTML=buildHolidayDecorSvg(id);
+    }
     resizeHolidayCanvas();
     const darkNow=isDarkTheme();
-    if(layer.dataset.holiday!==id||haState.id!==id||haState.dark!==darkNow){
+    const changed=layer.dataset.holiday!==id||haState.id!==id||haState.dark!==darkNow;
+    if(changed){
       layer.dataset.holiday=id;
       haState.id=id;
       haState.dark=darkNow;
       haState.sprites=buildHolidaySprites(id);
       seedHolidayParticles(id);
     }
-    syncHolidayAmbientPause();
+    if(changed||forceReplay)startHolidayAmbientLoop(true);
+    else syncHolidayAmbientPause();
   }
   function openVisitorSpecimen(visitor, rec, locked = false) {
     if(!B||!visitor)return;
@@ -2331,11 +2717,33 @@ window.installExpiry110 = function (app) {
     try {
       const Ctx=window.AudioContext||window.webkitAudioContext;
       if(!Ctx)return null;
-      if(!audioCtx)audioCtx=new Ctx();
-      if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+      if(!audioCtx||audioCtx.state==='closed'){
+        audioCtx=new Ctx();
+        soundMasterNode=null;
+        fortuneAudioBus=null;
+      }
+      if(audioCtx.state==='suspended'||audioCtx.state==='interrupted'){
+        audioCtx.resume().catch(()=>{});
+      }
       return audioCtx;
     } catch { return null; }
   }
+  function resumeAudioIfNeeded() {
+    if(!isSoundEnabled()||!audioCtx)return;
+    try {
+      if(audioCtx.state==='closed'){
+        audioCtx=null;
+        soundMasterNode=null;
+        fortuneAudioBus=null;
+      } else if(audioCtx.state==='suspended'||audioCtx.state==='interrupted'){
+        audioCtx.resume().catch(()=>{});
+      }
+    } catch {}
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAudioIfNeeded();});
+  window.addEventListener('pageshow',resumeAudioIfNeeded);
+  window.addEventListener('focus',resumeAudioIfNeeded);
+  document.addEventListener('pointerdown',resumeAudioIfNeeded,{passive:true,capture:true});
   function stopFortuneDrawAudio() {
     if(!fortuneAudioBus)return;
     const bus=fortuneAudioBus;

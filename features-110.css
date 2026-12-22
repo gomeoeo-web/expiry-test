@@ -148,7 +148,7 @@
    主頁背景融合植物、澆水入口與圖鑑彈窗（低干擾手帳風格）
    ========================================================================== */
 #homeJournalHeading.has-botanical-bg,#sharedJournalHeading.has-botanical-bg{position:relative;overflow:visible;min-height:108px;padding:10px 8px 12px;margin-bottom:8px;border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important;transition:background .65s ease}
-#homeJournalHeading.has-botanical-bg::before,#sharedJournalHeading.has-botanical-bg::before{content:"";position:absolute;inset:-8px 0 -10px 0;pointer-events:none;z-index:0;opacity:0;transition:opacity .75s ease;background:radial-gradient(ellipse 46% 74% at 72% 54%,color-mix(in srgb,var(--botanical-bloom,#c9a97c) 26%,transparent) 0%,color-mix(in srgb,var(--botanical-accent,#52796f) 10%,transparent) 52%,transparent 96%),radial-gradient(ellipse 48% 68% at 32% 58%,color-mix(in srgb,var(--botanical-accent,#52796f) 9%,transparent) 0%,transparent 92%)}
+#homeJournalHeading.has-botanical-bg::before,#sharedJournalHeading.has-botanical-bg::before{content:"";position:absolute;inset:-14px -20px -16px -20px;pointer-events:none;z-index:0;opacity:0;transition:opacity .75s ease;background:radial-gradient(ellipse 44% 70% at 70% 54%,color-mix(in srgb,var(--botanical-bloom,#c9a97c) 24%,transparent) 0%,color-mix(in srgb,var(--botanical-accent,#52796f) 9%,transparent) 52%,transparent 94%),radial-gradient(ellipse 46% 66% at 34% 56%,color-mix(in srgb,var(--botanical-accent,#52796f) 8%,transparent) 0%,transparent 90%);-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 45%,transparent 98%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 45%,transparent 98%)}
 #homeJournalHeading.is-unwatered::before,#sharedJournalHeading.is-unwatered::before{opacity:.28;filter:saturate(.45)}
 #homeJournalHeading.is-watered::before,#sharedJournalHeading.is-watered::before{opacity:1;filter:saturate(1.08)}
 #sharedJournalHeading.is-double-sunlight::before{opacity:1;background:radial-gradient(ellipse 52% 82% at 74% 48%,rgba(245,196,74,.34) 0%,color-mix(in srgb,var(--botanical-bloom,#5a8fd4) 22%,transparent) 48%,transparent 95%),radial-gradient(ellipse 50% 72% at 30% 56%,rgba(245,196,74,.14) 0%,transparent 90%)}
@@ -1048,12 +1048,15 @@ html.is-android #globalImageViewer.image-viewer-dialog::backdrop {
 /* ==========================================
  * 節日背景緩慢氛圍特效層（疊加在原背景上・低 GPU 版）
  * ========================================== */
-body {
+body.has-holiday-ambient {
   isolation: isolate;
 }
 .holiday-ambient-layer {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 480px;
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
@@ -1065,162 +1068,148 @@ body {
   opacity: 0;
   transition: opacity 0.8s ease;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 100%);
 }
 .holiday-ambient-layer[data-holiday]:not([data-holiday=""])::before {
   opacity: 1;
 }
 .holiday-ambient-canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
-  height: 100%;
+  height: 340px;
   pointer-events: none;
 }
-/* 節日特效啟用時適度降低高模糊半徑，減少 backdrop-filter 重算 GPU 負載 */
-body.has-holiday-ambient {
-  --glass-blur: 6px;
+.ha-decor-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 340px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.42;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
 }
-body.has-holiday-ambient .floating-island-dock,
+[data-theme="dark"] .ha-decor-wrap,
+[data-theme="amoled"] .ha-decor-wrap {
+  opacity: 0.36;
+}
+.ha-decor {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 340px;
+}
+/* 節日特效僅覆蓋頂部 280px：關閉頂部重疊元件的 backdrop-filter，大幅降溫 */
 body.has-holiday-ambient .smart-input-bar,
-body.has-holiday-ambient .bottom-nav,
 body.has-holiday-ambient .header-glass {
-  backdrop-filter: blur(6px) !important;
-  -webkit-backdrop-filter: blur(6px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .holiday-ambient-layer .ha-p {
   display: none;
 }
 
-/* 聖誕節：雪花緩慢飄落 + 冰藍與暖紅聖誕光暈 */
+/* 聖誕節：冰藍極光、暖紅金與松針綠層次聖誕背景 */
 .holiday-ambient-layer[data-holiday="christmas"]::before {
-  background: radial-gradient(ellipse 90% 52% at 50% 0%, rgba(165, 215, 255, 0.34), transparent 68%),
-              radial-gradient(ellipse 70% 45% at 88% 98%, rgba(235, 115, 125, 0.22), transparent 72%),
-              radial-gradient(ellipse 65% 42% at 12% 95%, rgba(95, 185, 140, 0.18), transparent 72%);
-}
-.holiday-ambient-layer[data-holiday="christmas"] .ha-p {
-  top: -24px;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: calc(16px * var(--s, 1));
-  animation: haFallRotate var(--dur, 18s) linear var(--d, 0s) infinite;
-}
-[data-theme="light"] .holiday-ambient-layer[data-holiday="christmas"] .ha-p {
-  color: rgba(125, 180, 232, 0.85);
+  background: radial-gradient(ellipse 68% 60% at 50% 0%, rgba(165, 218, 255, 0.44), transparent 70%),
+              radial-gradient(ellipse 52% 62% at 86% 24%, rgba(235, 92, 108, 0.30), transparent 70%),
+              radial-gradient(ellipse 50% 58% at 14% 26%, rgba(82, 178, 128, 0.28), transparent 70%),
+              radial-gradient(circle 18vw at 68% 12%, rgba(255, 232, 165, 0.28), transparent 68%),
+              linear-gradient(180deg, rgba(196, 224, 248, 0.26) 0%, transparent 100%);
 }
 [data-theme="dark"] .holiday-ambient-layer[data-holiday="christmas"]::before,
 [data-theme="amoled"] .holiday-ambient-layer[data-holiday="christmas"]::before {
-  background: radial-gradient(ellipse 90% 52% at 50% 0%, rgba(130, 190, 250, 0.22), transparent 68%),
-              radial-gradient(ellipse 65% 42% at 88% 95%, rgba(220, 95, 105, 0.15), transparent 72%);
+  background: radial-gradient(ellipse 72% 60% at 50% 0%, rgba(125, 190, 250, 0.32), transparent 70%),
+              radial-gradient(ellipse 54% 62% at 86% 24%, rgba(220, 82, 96, 0.24), transparent 70%),
+              radial-gradient(ellipse 50% 58% at 14% 26%, rgba(72, 165, 118, 0.20), transparent 70%),
+              radial-gradient(circle 18vw at 68% 12%, rgba(255, 220, 130, 0.22), transparent 68%);
 }
 
-/* 跨年 / 元旦：香檳金星芒緩慢上升 */
+/* 跨年 / 元旦：華麗香檳金與流光煙火暈染 */
 .holiday-ambient-layer[data-holiday="new_year"]::before {
-  background: radial-gradient(ellipse 85% 50% at 50% 0%, rgba(250, 205, 95, 0.32), transparent 70%),
-              radial-gradient(ellipse 70% 45% at 50% 100%, rgba(255, 185, 70, 0.18), transparent 72%);
-}
-.holiday-ambient-layer[data-holiday="new_year"] .ha-p {
-  bottom: -24px;
-  color: rgba(242, 185, 55, 0.88);
-  animation: haRise var(--dur, 18s) linear var(--d, 0s) infinite;
+  background: radial-gradient(circle 28vw at 78% 16%, rgba(255, 215, 95, 0.44), transparent 68%),
+              radial-gradient(circle 24vw at 22% 22%, rgba(255, 185, 95, 0.34), transparent 68%),
+              radial-gradient(ellipse 80% 55% at 50% 0%, rgba(255, 235, 165, 0.38), transparent 70%),
+              linear-gradient(180deg, rgba(245, 200, 100, 0.22) 0%, transparent 100%);
 }
 
-/* 春節：喜氣紅金花朵與星芒緩慢上升 */
+/* 春節：喜氣朱紅金箔與宮燈暖光 */
 .holiday-ambient-layer[data-holiday="spring_festival"]::before {
-  background: radial-gradient(ellipse 85% 50% at 50% 0%, rgba(240, 95, 75, 0.26), transparent 68%),
-              radial-gradient(ellipse 70% 42% at 18% 100%, rgba(250, 195, 80, 0.24), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="spring_festival"] .ha-p {
-  bottom: -24px;
-  color: rgba(235, 98, 72, 0.86);
-  animation: haRise var(--dur, 20s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 68% 58% at 50% 0%, rgba(238, 86, 66, 0.38), transparent 68%),
+              radial-gradient(circle 26vw at 84% 18%, rgba(252, 198, 72, 0.38), transparent 68%),
+              radial-gradient(circle 24vw at 16% 22%, rgba(235, 102, 72, 0.30), transparent 68%),
+              linear-gradient(180deg, rgba(238, 120, 80, 0.22) 0%, transparent 100%);
 }
 
-/* 元宵節：暖橘天燈緩慢升空 */
+/* 元宵節：滿城暖橘天燈霞光 */
 .holiday-ambient-layer[data-holiday="lantern_festival"]::before {
-  background: radial-gradient(ellipse 90% 55% at 50% 100%, rgba(255, 165, 75, 0.32), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="lantern_festival"] .ha-p {
-  bottom: -26px;
-  color: rgba(246, 150, 58, 0.9);
-  font-size: calc(15px * var(--s, 1));
-  animation: haRise var(--dur, 22s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 72% 62% at 50% 10%, rgba(255, 178, 72, 0.42), transparent 70%),
+              radial-gradient(circle 22vw at 24% 24%, rgba(255, 224, 130, 0.34), transparent 68%),
+              radial-gradient(circle 24vw at 80% 22%, rgba(246, 132, 58, 0.32), transparent 68%),
+              linear-gradient(180deg, rgba(250, 175, 95, 0.22) 0%, transparent 100%);
 }
 
-/* 情人節 / 母親節：粉色愛心與花朵緩慢飄落 */
+/* 情人節 / 母親節：浪漫玫瑰粉霞與珠光 */
 .holiday-ambient-layer[data-holiday="valentine"]::before,
 .holiday-ambient-layer[data-holiday="mothers_day"]::before {
-  background: radial-gradient(ellipse 88% 52% at 50% 0%, rgba(248, 140, 175, 0.3), transparent 68%),
-              radial-gradient(ellipse 68% 42% at 80% 96%, rgba(255, 185, 200, 0.2), transparent 72%);
-}
-.holiday-ambient-layer[data-holiday="valentine"] .ha-p,
-.holiday-ambient-layer[data-holiday="mothers_day"] .ha-p {
-  top: -24px;
-  color: rgba(236, 112, 152, 0.86);
-  animation: haFallRotate var(--dur, 19s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 72% 58% at 50% 0%, rgba(248, 138, 178, 0.40), transparent 68%),
+              radial-gradient(circle 28vw at 80% 22%, rgba(255, 192, 212, 0.36), transparent 68%),
+              radial-gradient(circle 22vw at 20% 26%, rgba(238, 118, 158, 0.28), transparent 68%),
+              linear-gradient(180deg, rgba(248, 170, 198, 0.22) 0%, transparent 100%);
 }
 
-/* 清明：青嵐細雨 */
+/* 清明：青嵐煙雨與嫩柳水墨暈染 */
 .holiday-ambient-layer[data-holiday="qingming"]::before {
-  background: radial-gradient(ellipse 90% 52% at 50% 0%, rgba(120, 185, 160, 0.28), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="qingming"] .ha-p {
-  top: -28px;
-  width: 2px;
-  height: calc(22px * var(--s, 1));
-  border-radius: 2px;
-  background: rgba(110, 178, 160, 0.72);
-  animation: haRain var(--dur, 14s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 78% 60% at 50% 0%, rgba(112, 188, 162, 0.38), transparent 70%),
+              radial-gradient(circle 26vw at 18% 20%, rgba(162, 218, 196, 0.30), transparent 68%),
+              radial-gradient(circle 24vw at 84% 24%, rgba(102, 172, 148, 0.24), transparent 68%),
+              linear-gradient(180deg, rgba(132, 196, 174, 0.20) 0%, transparent 100%);
 }
 
-/* 端午：竹葉與微光飄落 */
+/* 端午：翠竹晨曦與青碧波光 */
 .holiday-ambient-layer[data-holiday="dragon_boat"]::before {
-  background: radial-gradient(ellipse 88% 50% at 50% 0%, rgba(100, 185, 130, 0.26), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="dragon_boat"] .ha-p {
-  top: -24px;
-  color: rgba(88, 168, 115, 0.86);
-  animation: haFallRotate var(--dur, 21s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 76% 58% at 50% 0%, rgba(92, 186, 128, 0.36), transparent 70%),
+              radial-gradient(circle 26vw at 82% 20%, rgba(185, 226, 148, 0.32), transparent 68%),
+              radial-gradient(circle 22vw at 18% 24%, rgba(72, 158, 118, 0.26), transparent 68%),
+              linear-gradient(180deg, rgba(112, 192, 142, 0.20) 0%, transparent 100%);
 }
 
-/* 父親節：沉穩蔚藍星芒 */
+/* 父親節：沉穩蔚藍晨光與鉑金微暉 */
 .holiday-ambient-layer[data-holiday="fathers_day"]::before {
-  background: radial-gradient(ellipse 88% 50% at 50% 0%, rgba(100, 155, 225, 0.28), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="fathers_day"] .ha-p {
-  bottom: -24px;
-  color: rgba(102, 160, 228, 0.82);
-  animation: haRise var(--dur, 20s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 78% 58% at 50% 0%, rgba(92, 156, 230, 0.38), transparent 70%),
+              radial-gradient(circle 24vw at 82% 18%, rgba(182, 216, 255, 0.32), transparent 68%),
+              radial-gradient(circle 22vw at 20% 22%, rgba(235, 210, 158, 0.22), transparent 68%),
+              linear-gradient(180deg, rgba(112, 168, 232, 0.20) 0%, transparent 100%);
 }
 
-/* 七夕：銀河紫星微光 */
+/* 七夕：銀河靛紫與星雲彩帶 */
 .holiday-ambient-layer[data-holiday="qixi"]::before {
-  background: radial-gradient(ellipse 90% 54% at 50% 0%, rgba(155, 130, 235, 0.32), transparent 70%),
-              radial-gradient(ellipse 68% 42% at 80% 96%, rgba(120, 165, 245, 0.2), transparent 72%);
-}
-.holiday-ambient-layer[data-holiday="qixi"] .ha-p {
-  top: 6%;
-  color: rgba(175, 150, 242, 0.9);
-  animation: haDrift var(--dur, 16s) linear var(--d, 0s) infinite;
+  background: linear-gradient(125deg, transparent 10%, rgba(168, 138, 246, 0.32) 38%, rgba(115, 178, 252, 0.28) 62%, transparent 88%),
+              radial-gradient(circle 28vw at 78% 18%, rgba(218, 196, 255, 0.38), transparent 68%),
+              radial-gradient(circle 24vw at 22% 20%, rgba(245, 168, 218, 0.28), transparent 68%),
+              radial-gradient(ellipse 80% 56% at 50% 0%, rgba(145, 128, 232, 0.32), transparent 70%);
 }
 
-/* 中秋：金桂花雨 + 月暈 */
+/* 中秋：金桂流華與圓滿明月光暈 */
 .holiday-ambient-layer[data-holiday="mid_autumn"]::before {
-  background: radial-gradient(circle 48vw at 84% 10%, rgba(255, 225, 125, 0.36), transparent 68%),
-              radial-gradient(ellipse 75% 42% at 20% 0%, rgba(245, 200, 95, 0.18), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="mid_autumn"] .ha-p {
-  top: -24px;
-  color: rgba(238, 182, 55, 0.9);
-  animation: haFallRotate var(--dur, 20s) linear var(--d, 0s) infinite;
+  background: radial-gradient(circle 16vw at 82% 18%, rgba(255, 248, 205, 0.62) 0%, rgba(255, 224, 122, 0.42) 48%, transparent 74%),
+              radial-gradient(circle 34vw at 82% 18%, rgba(248, 204, 88, 0.30), transparent 72%),
+              radial-gradient(ellipse 68% 54% at 22% 8%, rgba(245, 196, 92, 0.26), transparent 70%),
+              linear-gradient(180deg, rgba(248, 216, 132, 0.20) 0%, transparent 100%);
 }
 
-/* 萬聖節：琥珀新月與紫霧星芒 */
+/* 萬聖節：魅影紫霞與琥珀南瓜光輝 */
 .holiday-ambient-layer[data-holiday="halloween"]::before {
-  background: radial-gradient(ellipse 88% 52% at 50% 100%, rgba(175, 100, 225, 0.32), transparent 70%),
-              radial-gradient(ellipse 68% 40% at 18% 96%, rgba(250, 135, 50, 0.26), transparent 70%);
-}
-.holiday-ambient-layer[data-holiday="halloween"] .ha-p {
-  bottom: -24px;
-  color: rgba(245, 142, 52, 0.9);
-  animation: haRise var(--dur, 19s) linear var(--d, 0s) infinite;
+  background: radial-gradient(ellipse 72% 58% at 50% 0%, rgba(168, 92, 225, 0.38), transparent 68%),
+              radial-gradient(circle 26vw at 82% 20%, rgba(252, 138, 48, 0.38), transparent 68%),
+              radial-gradient(circle 24vw at 18% 22%, rgba(132, 76, 196, 0.30), transparent 68%),
+              linear-gradient(180deg, rgba(196, 122, 185, 0.20) 0%, transparent 100%);
 }
 
 @keyframes haFall {

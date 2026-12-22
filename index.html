@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1OuFnZ31Yh5JFiXvMGpMCSKX4wgnMiHOmfJIwxm9dHg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-84OGbxZhUiWgN7xPUmH8gWo3uUj1+jW904a3yplmAJY=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1OuFnZ31Yh5JFiXvMGpMCSKX4wgnMiHOmfJIwxm9dHg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-ERuU/hk5j8J/WL1zKmdd3m11EHKVIQNWzenMhnkc7Gk=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -318,10 +318,6 @@
 
     .dock-tab {
       min-width: 0;
-    }
-
-    #fabAddBtn {
-      bottom: calc(6.6rem + env(safe-area-inset-bottom, 0px));
     }
 
     .tracking-mode-form-row {
@@ -1377,15 +1373,6 @@
         </div>
       </div>
     </main>
-
-    <!-- Floating Action Button (FAB 右下角懸浮新增按鈕) -->
-    <button type="button" id="fabAddBtn" class="ios-fab-btn fab-add-btn floating-btn" title="手動新增物品" aria-label="新增物品">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-        stroke-linecap="round" stroke-linejoin="round">
-        <line x1="12" y1="5" x2="12" y2="19"></line>
-        <line x1="5" y1="12" x2="19" y2="12"></line>
-      </svg>
-    </button>
 
     <!-- Bottom Floating Island Dock (Navigation Bar) -->
     <nav class="floating-island-dock" role="navigation" aria-label="底部導航">
@@ -9594,11 +9581,6 @@
         document.body.classList.toggle('trips-page-active', tab === 'trips');
         const entry = document.getElementById('smartQuickAddInput');
         if (entry) entry.placeholder = tab === 'trips' ? '搜尋地點或貼 Google 地圖連結…' : tab === 'shared' ? '新增共享物品：鮮奶 5 天' : '新增物品：鮮奶 5 天';
-        const fab = document.getElementById('fabAddBtn');
-        if (fab) {
-          fab.title = tab === 'trips' ? '搜尋並新增景點' : '手動新增物品';
-          fab.setAttribute('aria-label', tab === 'trips' ? '新增景點' : '新增物品');
-        }
         document.querySelector('.floating-island-dock')?.classList.remove('dock-hidden');
         window.dispatchEvent(new Event('app:navigation-reveal'));
         window.dispatchEvent(new CustomEvent('app:tab-changed', { detail: { tab } }));
@@ -11185,8 +11167,6 @@
 
       const btnOpenAdd = document.getElementById('btnOpenAddModal');
       if (btnOpenAdd) btnOpenAdd.addEventListener('click', openAddModal);
-      const fabAddBtn = document.getElementById('fabAddBtn');
-      if (fabAddBtn) fabAddBtn.addEventListener('click', openAddModal);
 
       const toastContainer = document.getElementById('toastContainer');
       let toastTimer;
