@@ -1,0 +1,718 @@
+/* Batch Multi-Select Mode (Plan A + Plan C flying stack motion)
+   Strictly respects theme-overrides.css (solid opaque surfaces, no backdrop-filter,
+   explicit button colors) and MOTION-DESIGN.md (compositor transforms, reduced motion). */
+
+:root,
+[data-theme="light"] {
+  --ms-surface: #ffffff;
+  --ms-surface-alt: #f2f4f2;
+  --ms-surface-elevated: #ffffff;
+  --ms-border: rgba(34, 52, 43, 0.14);
+  --ms-text: #1c2420;
+  --ms-muted: #5f6e66;
+  --ms-accent: #4c7c66;
+  --ms-accent-text: #ffffff;
+  --ms-accent-soft: rgba(76, 124, 102, 0.16);
+  --ms-danger: #d9382e;
+  --ms-danger-soft: rgba(217, 56, 46, 0.12);
+  --ms-scrim: rgba(15, 22, 18, 0.42);
+  --ms-shadow: 0 12px 32px rgba(18, 28, 22, 0.18);
+  --ms-checkbox-bg: rgba(255, 255, 255, 0.92);
+  --ms-checkbox-border: rgba(44, 62, 52, 0.32);
+  --ms-ghost-shadow: 0 16px 36px rgba(18, 28, 22, 0.24);
+  --ms-toast-bg: #1e2823;
+  --ms-toast-text: #f5f7f6;
+  --ms-toast-accent: #8ad4ae;
+}
+
+[data-theme="dark"] {
+  --ms-surface: #1c2020;
+  --ms-surface-alt: #262b2b;
+  --ms-surface-elevated: #232828;
+  --ms-border: rgba(235, 245, 240, 0.14);
+  --ms-text: #f0f4f2;
+  --ms-muted: #a1aea8;
+  --ms-accent: #6da98d;
+  --ms-accent-text: #0f1713;
+  --ms-accent-soft: rgba(109, 169, 141, 0.24);
+  --ms-danger: #ff6259;
+  --ms-danger-soft: rgba(255, 98, 89, 0.18);
+  --ms-scrim: rgba(0, 0, 0, 0.58);
+  --ms-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  --ms-checkbox-bg: rgba(28, 32, 32, 0.88);
+  --ms-checkbox-border: rgba(235, 245, 240, 0.38);
+  --ms-ghost-shadow: 0 18px 42px rgba(0, 0, 0, 0.56);
+  --ms-toast-bg: #2a3130;
+  --ms-toast-text: #f4f7f5;
+  --ms-toast-accent: #8fd4b3;
+}
+
+[data-theme="amoled"] {
+  --ms-surface: #101212;
+  --ms-surface-alt: #181c1c;
+  --ms-surface-elevated: #141717;
+  --ms-border: rgba(255, 255, 255, 0.18);
+  --ms-text: #ffffff;
+  --ms-muted: #a5b0aa;
+  --ms-accent: #74b898;
+  --ms-accent-text: #07100c;
+  --ms-accent-soft: rgba(116, 184, 152, 0.28);
+  --ms-danger: #ff6961;
+  --ms-danger-soft: rgba(255, 105, 97, 0.2);
+  --ms-scrim: rgba(0, 0, 0, 0.72);
+  --ms-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+  --ms-checkbox-bg: rgba(16, 18, 18, 0.9);
+  --ms-checkbox-border: rgba(255, 255, 255, 0.44);
+  --ms-ghost-shadow: 0 18px 46px rgba(0, 0, 0, 0.8);
+  --ms-toast-bg: #1e2222;
+  --ms-toast-text: #ffffff;
+  --ms-toast-accent: #8ee0b9;
+}
+
+/* Prevent text selection & accidental callout during multi-select */
+body.ms-active .ios-item-card,
+body.ms-active .pending-card,
+body.ms-active .shared-item-card {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  position: relative;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 150ms ease,
+              box-shadow 150ms ease;
+}
+
+body.ms-scrubbing #itemsGrid,
+body.ms-scrubbing #inventoryItemsGrid,
+body.ms-scrubbing #pendingItemsGrid,
+body.ms-scrubbing #sharedItemsGrid {
+  touch-action: none;
+}
+
+body.ms-active .views-slider-viewport {
+  overflow-x: hidden !important;
+}
+
+body.ms-active .ios-item-card.ms-selectable {
+  cursor: pointer;
+}
+
+/* Selection ring & pop-in feedback */
+body.ms-active .ios-item-card.ms-selected {
+  border-color: var(--ms-accent) !important;
+  box-shadow: 0 0 0 2.5px var(--ms-accent), 0 8px 20px var(--ms-accent-soft) !important;
+}
+
+body.ms-active .ios-item-card.ms-selected-pop {
+  animation: msCardPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes msCardPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.955); }
+  100% { transform: scale(1); }
+}
+
+/* Floating checkbox badge on each selectable card */
+.ms-checkbox {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px !important;
+  border: 2px solid var(--ms-checkbox-border);
+  background-color: var(--ms-checkbox-bg);
+  color: var(--ms-accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 8;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.65);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 140ms ease,
+              background-color 140ms ease,
+              border-color 140ms ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.ms-checkbox svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+}
+
+body.ms-active .ios-item-card.ms-selectable .ms-checkbox {
+  opacity: 1;
+  transform: scale(1);
+}
+
+body.ms-active .ios-item-card.ms-selected .ms-checkbox {
+  background-color: var(--ms-accent);
+  border-color: var(--ms-accent);
+}
+
+body.ms-active .ios-item-card.ms-selected .ms-checkbox svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Hide regular dock smoothly while multi-select bar occupies the slot */
+body.ms-active .floating-island-dock {
+  transform: translateY(150%) !important;
+  pointer-events: none !important;
+  transition: transform 200ms cubic-bezier(0.4, 0, 1, 1) !important;
+}
+
+/* Copy pulse & delete exit animations on cards */
+.ms-card-pulse-copy {
+  animation: msCopyPulse 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes msCopyPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 var(--ms-accent-soft); }
+  45% { transform: scale(0.96); box-shadow: 0 0 0 6px var(--ms-accent-soft); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+.ms-card-exit-move,
+.ms-card-exit-delete {
+  transition: transform 220ms cubic-bezier(0.4, 0, 1, 1), opacity 200ms ease !important;
+  transform: scale(0.84) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Top Selection Header Bar */
+.ms-top-bar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  width: min(calc(100% - 24px), 520px);
+  transform: translate(-50%, -140%);
+  background-color: var(--ms-surface);
+  color: var(--ms-text);
+  border: 1px solid var(--ms-border);
+  border-radius: 999px !important;
+  box-shadow: var(--ms-shadow);
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 950;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-top-bar.is-open {
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.ms-top-bar.is-closing {
+  transition: transform 160ms cubic-bezier(0.4, 0, 1, 1);
+  transform: translate(-50%, -140%);
+  pointer-events: none;
+}
+
+:root body .ms-top-bar .ms-top-btn {
+  background-color: var(--ms-surface-alt) !important;
+  color: var(--ms-text) !important;
+  -webkit-text-fill-color: var(--ms-text) !important;
+  border: 1px solid var(--ms-border) !important;
+  border-radius: 999px !important;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 36px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+:root body .ms-top-bar .ms-top-btn:active {
+  transform: scale(0.96);
+}
+
+.ms-top-count {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ms-text);
+  text-align: center;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bottom Contextual Action Bar */
+.ms-bottom-bar {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(calc(100% - 24px), 440px);
+  transform: translate(-50%, 150%);
+  background-color: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--radius-container, 36px) !important;
+  box-shadow: var(--ms-shadow);
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  z-index: 950;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-bottom-bar.is-open {
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.ms-bottom-bar.is-closing {
+  transition: transform 160ms cubic-bezier(0.4, 0, 1, 1);
+  transform: translate(-50%, 150%);
+  pointer-events: none;
+}
+
+:root body .ms-bottom-bar .ms-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: var(--radius-dock-inner, 28px) !important;
+  border: 1px solid transparent !important;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 100ms ease, opacity 140ms ease;
+  background-color: var(--ms-surface-alt) !important;
+  color: var(--ms-text) !important;
+  -webkit-text-fill-color: var(--ms-text) !important;
+}
+
+:root body .ms-bottom-bar .ms-action-btn svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:root body .ms-bottom-bar .ms-action-btn.ms-btn-move {
+  background-color: var(--ms-accent) !important;
+  color: var(--ms-accent-text) !important;
+  -webkit-text-fill-color: var(--ms-accent-text) !important;
+}
+
+:root body .ms-bottom-bar .ms-action-btn.ms-btn-copy {
+  background-color: var(--ms-surface-alt) !important;
+  border-color: var(--ms-border) !important;
+  color: var(--ms-text) !important;
+  -webkit-text-fill-color: var(--ms-text) !important;
+}
+
+:root body .ms-bottom-bar .ms-action-btn.ms-btn-delete {
+  background-color: var(--ms-danger-soft) !important;
+  color: var(--ms-danger) !important;
+  -webkit-text-fill-color: var(--ms-danger) !important;
+}
+
+:root body .ms-bottom-bar .ms-action-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+:root body .ms-bottom-bar .ms-action-btn:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+/* Destination Picker Bottom Sheet (solid opaque, per MOTION-DESIGN.md) */
+.ms-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0);
+  pointer-events: none;
+  transition: background-color 200ms ease;
+}
+
+.ms-sheet-backdrop.is-open {
+  background-color: var(--ms-scrim);
+  pointer-events: auto;
+}
+
+.ms-sheet-backdrop.is-closing {
+  background-color: rgba(0, 0, 0, 0);
+  pointer-events: none;
+  transition: background-color 160ms ease;
+}
+
+.ms-sheet {
+  width: min(100%, 520px);
+  background-color: var(--ms-surface-elevated);
+  color: var(--ms-text);
+  border-top: 1px solid var(--ms-border);
+  border-left: 1px solid var(--ms-border);
+  border-right: 1px solid var(--ms-border);
+  border-radius: 32px 32px 0 0 !important;
+  box-shadow: var(--ms-shadow);
+  padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+  transform: translateY(104%);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ms-sheet-backdrop.is-open .ms-sheet {
+  transform: translateY(0);
+}
+
+.ms-sheet-backdrop.is-closing .ms-sheet {
+  transform: translateY(104%);
+  transition: transform 160ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.ms-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--ms-border);
+  margin: 0 auto 12px;
+}
+
+.ms-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 4px;
+}
+
+.ms-sheet-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ms-text);
+}
+
+.ms-sheet-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ms-muted);
+}
+
+:root body .ms-sheet-close {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 999px !important;
+  background-color: var(--ms-surface-alt) !important;
+  color: var(--ms-text) !important;
+  -webkit-text-fill-color: var(--ms-text) !important;
+  border: 1px solid var(--ms-border) !important;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ms-sheet-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root body .ms-sheet-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 13px 14px;
+  border-radius: 22px !important;
+  background-color: var(--ms-surface-alt) !important;
+  color: var(--ms-text) !important;
+  -webkit-text-fill-color: var(--ms-text) !important;
+  border: 1px solid var(--ms-border) !important;
+  cursor: pointer;
+  transition: transform 100ms ease, border-color 140ms ease;
+}
+
+:root body .ms-sheet-option:active {
+  transform: scale(0.985);
+}
+
+:root body .ms-sheet-option.ms-option-danger {
+  background-color: var(--ms-danger-soft) !important;
+  border-color: transparent !important;
+  color: var(--ms-danger) !important;
+  -webkit-text-fill-color: var(--ms-danger) !important;
+}
+
+:root body .ms-sheet-option.ms-option-setup {
+  border-style: dashed !important;
+  border-color: var(--ms-accent) !important;
+}
+
+.ms-option-icon {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 14px;
+  background-color: var(--ms-accent-soft);
+  color: var(--ms-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ms-option-danger .ms-option-icon {
+  background-color: var(--ms-danger-soft);
+  color: var(--ms-danger);
+}
+
+.ms-option-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ms-option-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ms-option-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+}
+
+.ms-option-desc {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ms-muted);
+  -webkit-text-fill-color: var(--ms-muted) !important;
+}
+
+.ms-option-danger .ms-option-desc {
+  color: var(--ms-danger);
+  -webkit-text-fill-color: var(--ms-danger) !important;
+  opacity: 0.85;
+}
+
+.ms-option-chevron {
+  font-size: 20px;
+  color: var(--ms-muted);
+  -webkit-text-fill-color: var(--ms-muted) !important;
+}
+
+/* Plan C: Flying stack ghosts + Dock bounce + Floating badge */
+.ms-fly-ghost {
+  position: fixed;
+  z-index: 1500;
+  pointer-events: none;
+  margin: 0 !important;
+  background-color: var(--ms-surface);
+  border: 2px solid var(--ms-accent);
+  border-radius: 24px !important;
+  box-shadow: var(--ms-ghost-shadow);
+  overflow: hidden;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  color: var(--ms-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ms-fly-ghost-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.ms-fly-ghost-dot {
+  width: 10px;
+  height: 10px;
+  min-width: 10px;
+  border-radius: 999px;
+  background-color: var(--ms-accent);
+}
+
+.ms-fly-ghost.is-delete {
+  border-color: var(--ms-danger);
+}
+
+.ms-fly-ghost.is-delete .ms-fly-ghost-dot {
+  background-color: var(--ms-danger);
+}
+
+.ms-dock-pulse {
+  animation: msDockBounce 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@keyframes msDockBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18); }
+  65% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+.ms-dock-fly-badge {
+  position: fixed;
+  z-index: 1550;
+  pointer-events: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--ms-accent);
+  color: var(--ms-accent-text);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: var(--ms-shadow);
+  transform: translate(-50%, 0) scale(0.7);
+  opacity: 0;
+  animation: msBadgeFloat 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ms-dock-fly-badge.is-delete {
+  background-color: var(--ms-danger);
+  color: #ffffff;
+}
+
+@keyframes msBadgeFloat {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.7); }
+  25% { opacity: 1; transform: translate(-50%, -18px) scale(1.08); }
+  75% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -38px) scale(0.92); }
+}
+
+/* Undo Snackbar */
+.ms-undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  width: min(calc(100% - 28px), 440px);
+  transform: translate(-50%, 24px);
+  opacity: 0;
+  background-color: var(--ms-toast-bg);
+  color: var(--ms-toast-text);
+  border-radius: 18px !important;
+  box-shadow: var(--ms-shadow);
+  padding: 11px 12px 11px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 1100;
+  overflow: hidden;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.ms-undo-toast.is-open {
+  transform: translate(-50%, 0);
+  opacity: 1;
+}
+
+.ms-undo-toast.is-closing {
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  transition: transform 160ms ease, opacity 140ms ease;
+}
+
+.ms-undo-message {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  flex: 1;
+  min-width: 0;
+}
+
+:root body .ms-undo-btn {
+  background-color: transparent !important;
+  color: var(--ms-toast-accent) !important;
+  -webkit-text-fill-color: var(--ms-toast-accent) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 999px !important;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ms-undo-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background-color: var(--ms-toast-accent);
+  transform-origin: left center;
+  animation: msUndoShrink 5000ms linear forwards;
+}
+
+@keyframes msUndoShrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .ms-top-bar,
+  .ms-bottom-bar,
+  .ms-sheet-backdrop,
+  .ms-sheet,
+  .ms-checkbox,
+  .ms-checkbox svg,
+  .ms-undo-toast,
+  body.ms-active .ios-item-card,
+  body.ms-active .floating-island-dock {
+    transition-duration: 0ms !important;
+  }
+  body.ms-active .ios-item-card.ms-selected-pop,
+  .ms-card-pulse-copy,
+  .ms-dock-pulse,
+  .ms-dock-fly-badge {
+    animation: none !important;
+  }
+  .ms-fly-ghost {
+    display: none !important;
+  }
+  .ms-undo-progress {
+    animation: none !important;
+  }
+}

@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1OuFnZ31Yh5JFiXvMGpMCSKX4wgnMiHOmfJIwxm9dHg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-yKoZdWnsSz4yh1DOab/Df1v8EpUx6ru/4vdxqlsGu58=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-1OuFnZ31Yh5JFiXvMGpMCSKX4wgnMiHOmfJIwxm9dHg=' 'sha256-NFInuZswO1IcEihkMOL0tvpYH1A4le/+pT8aZJtcAJc=' 'sha256-D15SU6DAVWtda1opaaEzKyNOT1gf3EeK6tYrWbIZJ/c=' 'sha256-UbWrTZT+9jmz3mzBVxsJ2gO3QGxFRlCJ8dV2z1IEC30=' 'sha256-236n7c5RUVJaiboR9OrW0XS6I3mgIeRAZzksyiRAIG8=' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://staticimgly.com blob: 'wasm-unsafe-eval'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://wmts.nlsc.gov.tw https://server.arcgisonline.com https://*.basemaps.cartocdn.com; font-src 'self' data:; connect-src 'self' data: blob: https://expiry-ai.gomeoeo.workers.dev wss://expiry-ai.gomeoeo.workers.dev https://challenges.cloudflare.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://staticimgly.com https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -1121,6 +1121,10 @@
                   </button>
                 </div>
               </div>
+              <button type="button" id="btnConfirmCropSwitch" class="botanical-crop-confirm" hidden aria-label="確認更換">
+                <span class="crop-confirm-label" id="cropConfirmLabel"><span>確認</span><span>更換</span></span>
+                <svg class="crop-confirm-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" /></svg>
+              </button>
             </section>
             <div class="home-overview-frame">
               <!-- Home Filter Buttons Bar (全部 / 將到期 / 已過期) -->
@@ -1308,6 +1312,10 @@
                     </button>
                   </div>
                 </div>
+                <button type="button" id="btnSharedConfirmCropSwitch" class="botanical-crop-confirm" hidden aria-label="確認更換">
+                  <span class="crop-confirm-label" id="sharedCropConfirmLabel"><span>確認</span><span>更換</span></span>
+                  <svg class="crop-confirm-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18.5" /></svg>
+                </button>
               </section>
               <section class="shared-board-bar" id="sharedBoardBar" hidden aria-label="空間留言板">
                 <button type="button" class="shared-board-preview" id="sharedBoardPreview">
@@ -3758,11 +3766,13 @@
 
   </script>
   <link rel="stylesheet" href="features-110.css?v=2.2">
+  <link rel="stylesheet" href="multi-select.css?v=2.2">
   <link rel="stylesheet" href="leaflet.min.css?v=2.2">
   <link rel="stylesheet" href="trips.css?v=2.2">
   <script src="lifecycle.js?v=2.2"></script>
   <script src="botanical.js?v=2.2"></script>
   <script src="features-110.js?v=2.2"></script>
+  <script src="multi-select.js?v=2.2"></script>
   <script src="leaflet.min.js?v=2.2"></script>
   <script src="trips.js?v=2.2"></script>
   <script src="sheet-gestures.js?v=2.2"></script>
@@ -4758,6 +4768,7 @@
         card.addEventListener('pointercancel', () => { moved = true; }, { passive: true });
         card.addEventListener('click', event => {
           event.stopPropagation();
+          if (window.expiryMultiSelect?.interceptClick?.(card, id)) return;
           if (moved) return;
           activate();
         });
@@ -6129,6 +6140,7 @@
         renderCategoryChips();
         renderCards();
         features110?.refresh();
+        window.expiryMultiSelect?.syncCardStates?.();
       }
 
       function updateNoticeCardAndPillCounts() {
@@ -8982,7 +8994,7 @@
 
       document.addEventListener('click', function (e) {
         const target = e.target && e.target.closest
-          ? e.target.closest('.card-usage-plus-btn, #btnWaterPlant, #homeBotanicalBg, #btnDailySlip, #sharedBotanicalBg')
+          ? e.target.closest('.card-usage-plus-btn, #btnWaterPlant, #homeBotanicalBg, #btnDailySlip, #sharedBotanicalBg, #btnConfirmCropSwitch, #btnSharedConfirmCropSwitch')
           : null;
         if (target) window.appHaptic('light');
       }, { passive: true });
@@ -9642,6 +9654,7 @@
           updateNavigationLabels(tab);
           return;
         }
+        if (tab !== currentNavTab) window.expiryMultiSelect?.onTabChange?.();
 
         clearTimeout(panelSwitchSettleTimer);
         panelSwitchSettleTimer = null;
@@ -10914,7 +10927,7 @@
         }
 
         viewsSliderViewport.addEventListener('touchstart', event => {
-          if (isAnyModalOpen() || event.touches.length !== 1 || event.target.closest('#tripsMapCanvas,.leaflet-container,#tripsDayPills')) return;
+          if (isAnyModalOpen() || window.expiryMultiSelect?.isGestureLocked?.() || event.touches.length !== 1 || event.target.closest('#tripsMapCanvas,.leaflet-container,#tripsDayPills')) return;
           const touch = event.touches[0];
           touchStartX = touch.clientX;
           touchStartY = touch.clientY;
@@ -10930,7 +10943,7 @@
         }, { passive: true });
 
         viewsSliderViewport.addEventListener('touchmove', event => {
-          if (!touchActive || isAnyModalOpen() || event.touches.length !== 1) return;
+          if (!touchActive || isAnyModalOpen() || window.expiryMultiSelect?.isGestureLocked?.() || event.touches.length !== 1) return;
           const touch = event.touches[0];
           const dx = Math.abs(touch.clientX - touchStartX);
           const dy = Math.abs(touch.clientY - touchStartY);
@@ -10987,7 +11000,7 @@
         }, { passive: true });
 
         viewsSliderViewport.addEventListener('mousedown', event => {
-          if (event.button !== 0 || isAnyModalOpen() || event.target.closest('#categoryChipRow,#tripsMapCanvas,.leaflet-container,#tripsDayPills,button,input,select,textarea')) return;
+          if (event.button !== 0 || isAnyModalOpen() || window.expiryMultiSelect?.isGestureLocked?.() || event.target.closest('#categoryChipRow,#tripsMapCanvas,.leaflet-container,#tripsDayPills,button,input,select,textarea')) return;
           isMouseDragging = true;
           mouseMoved = false;
           mouseStartX = event.pageX;
@@ -11001,6 +11014,13 @@
 
         window.addEventListener('mousemove', event => {
           if (!isMouseDragging) return;
+          if (window.expiryMultiSelect?.isGestureLocked?.()) {
+            isMouseDragging = false;
+            mouseMoved = false;
+            hasSwipedHorizontally = false;
+            viewsSliderViewport.style.scrollSnapType = '';
+            return;
+          }
           const dx = event.pageX - mouseStartX;
           if (Math.abs(dx) > 6) {
             pendingNavTab = null;
@@ -11017,6 +11037,7 @@
         window.addEventListener('mouseup', event => {
           if (!isMouseDragging) return;
           isMouseDragging = false;
+          if (window.expiryMultiSelect?.isGestureLocked?.()) return;
           if (!mouseMoved) return;
           const dx = event.pageX - mouseStartX;
           const width = viewsSliderViewport.clientWidth;
@@ -13225,6 +13246,26 @@
         }
       });
       window.expiry110 = features110;
+      if (window.expiryMultiSelect && typeof window.expiryMultiSelect.init === 'function') {
+        window.expiryMultiSelect.init({
+          currentTab: () => pendingNavTab || currentNavTab,
+          getItems: () => items,
+          setItems: next => { items = next; },
+          getTrash: () => recentlyDeletedItems,
+          setTrash: next => { recentlyDeletedItems = next; },
+          saveItems,
+          saveTrash: saveRecentlyDeleted,
+          renderApp,
+          today: getTodayString,
+          toast: showToast,
+          haptic: style => window.appHaptic?.(style),
+          cancelNotification: id => { if (typeof cancelItemNotification === 'function') cancelItemNotification(id); },
+          scheduleNotification: it => { if (typeof scheduleItemNotification === 'function') scheduleItemNotification(it); },
+          updateTrashBadge: () => { if (typeof updateTrashBadge === 'function') updateTrashBadge(); },
+          isModalOpen: () => isAnyModalOpen(),
+          features110: () => features110
+        });
+      }
       if (typeof window.installExpiryTrips === 'function') {
         window.expiryTrips = window.installExpiryTrips({
           page: () => pendingNavTab || currentNavTab,

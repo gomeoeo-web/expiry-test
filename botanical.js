@@ -1362,8 +1362,11 @@
   // ========================================================================
   // 寫實感漸層定義與自然漸細枝條、立體羽脈葉、繁複多層花朵繪製引擎
   // ========================================================================
-  function buildSpeciesDefs(meta, uid, watered, stage) {
+  function buildSpeciesDefs(meta, uid, watered, stage, withShadow = false) {
     const haloStop = watered ? (stage === 'full_bloom' ? '.36' : stage === 'afterglow' ? '.26' : '.24') : '.10';
+    const filterDef = withShadow
+      ? `\n      <filter id="${uid}_sh" x="-25%" y="-25%" width="150%" height="150%">\n        <feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="${meta.stemDark || '#1f3328'}" flood-opacity=".22"/>\n      </filter>`
+      : '';
     return `<defs>
       <radialGradient id="${uid}_halo" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="${meta.bloomColor}" stop-opacity="${haloStop}"/>
@@ -1399,10 +1402,7 @@
         <stop offset="0%" stop-color="#fff6cf"/>
         <stop offset="45%" stop-color="${meta.centerColor}"/>
         <stop offset="100%" stop-color="${meta.petalDeep || meta.centerColor}"/>
-      </radialGradient>
-      <filter id="${uid}_sh" x="-25%" y="-25%" width="150%" height="150%">
-        <feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="${meta.stemDark || '#1f3328'}" flood-opacity=".22"/>
-      </filter>
+      </radialGradient>${filterDef}
     </defs>`;
   }
 
@@ -1491,8 +1491,9 @@
   }
 
   // 飽滿透色寫實花苞（帶漸層花萼與微露花瓣尖）
-  function drawRealisticBud(meta, uid, x, y, sc, rot = 0) {
-    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot}) scale(${sc.toFixed(2)})" filter="url(#${uid}_sh)">
+  function drawRealisticBud(meta, uid, x, y, sc, rot = 0, withShadow = false) {
+    const filterAttr = withShadow ? ` filter="url(#${uid}_sh)"` : '';
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot}) scale(${sc.toFixed(2)})"${filterAttr}>
       <path d="M0 -10.5 C4.8 -6 5.4 1.5 0 4.5 C-5.4 1.5 -4.8 -6 0 -10.5 Z" fill="url(#${uid}_po)" stroke="${meta.petalDeep}" stroke-width=".7"/>
       <path d="M0 -9 C2 -5.5 2 -1 0 2.5" stroke="${meta.petalInner}" stroke-width=".75" opacity=".7" fill="none"/>
       <path d="M-4.6 1 C-2.5 5.8 2.5 5.8 4.6 1 C2.2 3.2 1 3.8 0 1.4 C-1 3.8 -2.2 3.2 -4.6 1 Z" fill="${meta.accent}" stroke="${meta.stemDark}" stroke-width=".6"/>
@@ -1500,7 +1501,7 @@
   }
 
   // 寫實立體繁複花朵（明顯放大、多層漸層花瓣、花脈、花萼、3D 花蕊與柔和立體投影）
-  function drawRealisticFlower(meta, uid, cx, cy, scale, rot = 0, op = 1) {
+  function drawRealisticFlower(meta, uid, cx, cy, scale, rot = 0, op = 1, withShadow = false) {
     const id = meta.flowerStyle || meta.id;
     const po = `url(#${uid}_po)`;
     const pi = `url(#${uid}_pi)`;
@@ -1991,7 +1992,8 @@
       body = `${calyx}${outer}${inner}${stamens}<circle cx="0" cy="0" r="2.7" fill="${ctr}"/>`;
     }
 
-    return `<g class="ornate-flower flower-${id}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${rot}) scale(${scale.toFixed(2)})" opacity="${op}" filter="url(#${uid}_sh)">${body}</g>`;
+    const filterAttr = withShadow ? ` filter="url(#${uid}_sh)"` : '';
+    return `<g class="ornate-flower flower-${id}" transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${rot}) scale(${scale.toFixed(2)})" opacity="${op}"${filterAttr}>${body}</g>`;
   }
 
   // ========================================================================
@@ -2342,7 +2344,7 @@
         vineExtra += `<g class="sway-leaf" style="transform-origin:${vp.x.toFixed(1)}px ${vp.y.toFixed(1)}px;--sway-d:.18s;--sway-dir:-1"><path d="M${vp.x.toFixed(1)} ${vp.y.toFixed(1)} C${(vp.x - 16).toFixed(1)} ${(vp.y - 4).toFixed(1)} ${(vp.x - 18).toFixed(1)} ${(vp.y - 14).toFixed(1)} ${(vp.x - 10).toFixed(1)} ${(vp.y - 14).toFixed(1)} C${(vp.x - 5).toFixed(1)} ${(vp.y - 14).toFixed(1)} ${(vp.x - 5).toFixed(1)} ${(vp.y - 7).toFixed(1)} ${(vp.x - 11).toFixed(1)} ${(vp.y - 7).toFixed(1)}" stroke="${meta.accent}" stroke-width="1.2" fill="none" stroke-linecap="round"/></g>`;
       }
       const pumpkinHtml = (tree.vine && step >= 7)
-        ? `<g transform="translate(154 101) scale(${step >= 14 ? 1.05 : 0.78})" filter="url(#${uid}_sh)"><ellipse cx="0" cy="0" rx="13.5" ry="9.5" fill="url(#${uid}_po)" stroke="${meta.petalDeep}" stroke-width="1"/><ellipse cx="0" cy="0" rx="7.5" ry="9.5" fill="#f59a38" fill-opacity=".65" stroke="${meta.petalDeep}" stroke-width=".85"/><ellipse cx="0" cy="0" rx="3" ry="9.5" fill="#ffd06b" fill-opacity=".55"/><path d="M0 -9 C1 -14 5 -15 7 -13" stroke="${meta.accent}" stroke-width="1.8" stroke-linecap="round" fill="none"/></g>`
+        ? `<g transform="translate(154 101) scale(${step >= 14 ? 1.05 : 0.78})"><ellipse cx="0" cy="0" rx="13.5" ry="9.5" fill="url(#${uid}_po)" stroke="${meta.petalDeep}" stroke-width="1"/><ellipse cx="0" cy="0" rx="7.5" ry="9.5" fill="#f59a38" fill-opacity=".65" stroke="${meta.petalDeep}" stroke-width=".85"/><ellipse cx="0" cy="0" rx="3" ry="9.5" fill="#ffd06b" fill-opacity=".55"/><path d="M0 -9 C1 -14 5 -15 7 -13" stroke="${meta.accent}" stroke-width="1.8" stroke-linecap="round" fill="none"/></g>`
         : '';
 
       const trunkStem = drawTaperBranch(uid, trunkGeom.x1, trunkGeom.y1, trunkGeom.cx, trunkGeom.cy, trunkGeom.x2, trunkGeom.y2, tree.trunk.w1, tree.trunk.w2);
@@ -2468,7 +2470,7 @@
     const cacheKey = `${meta.id}|${String(id || '')}`;
     if (_portraitSvgCache.has(cacheKey)) return _portraitSvgCache.get(cacheKey);
     const uid = `p_${meta.id}_${Math.abs([...String(id || '')].reduce((a, ch) => ((a << 5) - a + ch.charCodeAt(0)) | 0, 7))}`;
-    const defs = buildSpeciesDefs(meta, uid, true, 'full_bloom');
+    const defs = buildSpeciesDefs(meta, uid, true, 'full_bloom', true);
     const tree = getSpeciesTree(meta);
     const leafStyle = (tree.leafStyle === 'broad_blade' || tree.leafStyle === 'sword') ? 'narrow' : tree.leafStyle;
     const leaves = `<g opacity=".92">
@@ -2483,7 +2485,7 @@
       ${defs}
       <circle cx="40" cy="40" r="35" fill="url(#${uid}_halo)" stroke="${meta.bloomColor}" stroke-opacity=".28" stroke-width="1"/>
       ${leaves}
-      ${drawRealisticFlower(meta, uid, 40, cy, scale, 0, 1)}
+      ${drawRealisticFlower(meta, uid, 40, cy, scale, 0, 1, true)}
     </svg>`;
     _portraitSvgCache.set(cacheKey, svg);
     return svg;
